@@ -1,0 +1,45 @@
+{% if jobs %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Job ID</th>
+                <th>Name</th>
+                <th>Protocol</th>
+                <th>Port</th>
+                <th>Type</th>
+                <th>Profile</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for j in jobs %}
+            {% set meta = listener_meta.get(j.ID, {}) %}
+            {% set ltype = meta.get("type", "") %}
+            {% set is_stager = ltype.startswith("stage-") or (not ltype and "stager" in j.Name|lower) %}
+            <tr>
+                <td><code>{{ j.ID }}</code></td>
+                <td>{{ j.Name }}</td>
+                <td>{{ j.Protocol }}</td>
+                <td>{{ j.Port }}</td>
+                <td>
+                    {% if is_stager %}
+                        <span class="badge badge-warning">stager</span>
+                    {% else %}
+                        <span class="badge badge-info">standard</span>
+                    {% endif %}
+                </td>
+                <td>{{ meta.get("profile", "") or "—" }}</td>
+                <td>
+                    <form method="POST" action="/listeners/{{ j.ID }}/kill" style="display:inline">
+                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Stop this listener?')">Stop</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No active listeners</p>
+{% endif %}

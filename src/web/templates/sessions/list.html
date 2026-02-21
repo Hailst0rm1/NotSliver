@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Sessions{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">Sessions</h1>
+</div>
+
+<div id="sessions-table" hx-get="/api/sessions/table" hx-trigger="every 5s" hx-swap="innerHTML">
+    {% include "sessions/_table.html" %}
+</div>
+{% endblock %}

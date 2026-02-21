@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Armory{% endblock %}
+{% block content %}
+<h1 class="page-title">Armory</h1>
+
+{% set installed_count = packages|selectattr('is_installed')|list|length %}
+{% set total_count = packages|length %}
+
+<!-- ── Bundles ── -->
+<div class="section-header">
+    <h2>Bundles</h2>
+</div>
+
+<p class="text-muted mb-1">Install groups of related packages. Each bundle contains multiple extensions/aliases.</p>
+
+{% if bundles %}
+<div class="card">
+    <table>
+        <thead>
+            <tr>
+                <th>Bundle</th>
+                <th>Packages</th>
+                <th>Installed</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in bundles %}
+            <tr>
+                <td><strong>{{ b.name }}</strong></td>
+                <td class="text-muted">{{ b.count }}</td>
+                <td>
+                    {% if b.installed == b.count %}
+                    <span class="badge badge-completed">{{ b.installed }}/{{ b.count }}</span>
+                    {% elif b.installed > 0 %}
+                    <span class="badge badge-warning">{{ b.installed }}/{{ b.count }}</span>
+                    {% else %}
+                    <span class="badge badge-pending">0/{{ b.count }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if b.installed < b.count %}
+                    <form method="POST" action="/armory/install-bundle/{{ b.name }}" style="display:inline">
+                        <button type="submit" class="btn btn-primary btn-sm">Install Bundle</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- ── All Packages ── -->
+<div class="section-header mt-2">
+    <h2>All Packages ({{ installed_count }}/{{ total_count }} installed)</h2>
+    <form method="POST" action="/armory/install-all" style="display:inline">
+        <button type="submit" class="btn btn-success btn-sm">Install All</button>
+    </form>
+</div>
+
+{% if packages %}
+<div class="card">
+    <div class="armory-filter mb-1">
+        <input type="text" id="pkg-filter" class="form-input" placeholder="Filter packages..." style="max-width:300px;">
+    </div>
+    <div class="table-container" style="max-height: 500px; overflow-y: auto;">
+    <table id="pkg-table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Version</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for pkg in packages %}
+            <tr>
+                <td><strong>{{ pkg.name }}</strong></td>
+                <td class="text-muted">{{ pkg.version or '' }}</td>
+                <td><span class="badge badge-info">{{ pkg.type or 'extension' }}</span></td>
+                <td class="text-muted">{{ pkg.description or '' }}</td>
+                <td>
+                    {% if pkg.is_installed %}
+                    <span class="badge badge-completed">Installed</span>
+                    {% else %}
+                    <span class="badge badge-pending">Not Installed</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not pkg.is_installed %}
+                    <form method="POST" action="/armory/install/{{ pkg.name }}" style="display:inline">
+                        <button type="submit" class="btn btn-primary btn-sm">Install</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <p class="placeholder">No armory packages tracked yet. Packages will appear here after connecting to Sliver.</p>
+</div>
+{% endif %}
+
+<script>
+// Package filter
+document.getElementById('pkg-filter').addEventListener('input', function() {
+    var filter = this.value.toLowerCase();
+    var rows = document.querySelectorAll('#pkg-table tbody tr');
+    rows.forEach(function(row) {
+        var text = row.textContent.toLowerCase();
+        row.style.display = text.includes(filter) ? '' : 'none';
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Beacons{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">Beacons</h1>
+</div>
+
+<div id="beacons-table" hx-get="/api/beacons/table" hx-trigger="every 5s" hx-swap="innerHTML">
+    {% include "beacons/_table.html" %}
+</div>
+{% endblock %}

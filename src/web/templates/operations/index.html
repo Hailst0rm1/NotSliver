@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}Operations{% endblock %}
+{% block content %}
+<h1 class="page-title">Operations</h1>
+
+{% if not connected %}
+<div class="notification notification-error">
+    Not connected to Sliver server. <a href="/settings" style="color: var(--blue); text-decoration: underline;">Connect via Settings</a> first.
+</div>
+{% endif %}
+
+<div id="op-result" class="mb-1">
+    <!-- HTMX operation status and logs swap here -->
+</div>
+
+<form hx-post="/operations/run" hx-target="#op-result" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+    <!-- Target Selector -->
+    <div class="card mb-2">
+        <h3 class="card-title">Target</h3>
+        <div class="form-group">
+            <select name="target_id" id="target-select" class="form-select" required>
+                <option value="">-- Select Target --</option>
+                {% if sessions %}
+                <optgroup label="Sessions">
+                    {% for s in sessions %}
+                    <option value="{{ s.ID }}" data-type="session">[S] {{ s.Name }} ({{ s.Hostname }} / {{ s.Username }})</option>
+                    {% endfor %}
+                </optgroup>
+                {% endif %}
+                {% if beacons %}
+                <optgroup label="Beacons">
+                    {% for b in beacons %}
+                    <option value="{{ b.ID }}" data-type="beacon">[B] {{ b.Name }} ({{ b.Hostname }} / {{ b.Username }})</option>
+                    {% endfor %}
+                </optgroup>
+                {% endif %}
+            </select>
+        </div>
+        <input type="hidden" name="target_type" id="target-type" value="session">
+    </div>
+
+    {# ── Macro: render a single action item ── #}
+    {% macro render_action(action) %}
+    <div class="action-item">
+        <label class="form-checkbox-label" style="margin-bottom:0; align-items:flex-start;">
+            <input type="checkbox" name="action_ids" value="{{ action.id }}" class="form-checkbox">
+        </label>
+        <div class="action-item-info">
+            <div class="action-item-name">
+                {{ action.name }}
+                {% if action.requires_admin %}
+                <span class="badge badge-admin-required" style="margin-left:0.4rem">ADMIN</span>
+                {% endif %}
+            </div>
+            {% if action.description %}
+            <div class="action-item-desc">{{ action.description }}</div>
+            {% endif %}
+            {% if action.params_parsed %}
+            <div class="action-params">
+                {% for p in action.params_parsed %}
+                <div class="form-group">
+                    <label class="form-label">{{ p.label }}</label>
+                    {% if p.type == 'select' %}
+                    <select name="param__{{ action.id }}__{{ p.name }}" class="form-select">
+                        {% for opt in p.options %}
+                        <option value="{{ opt }}" {% if opt == p.get('default', '') %}selected{% endif %}>{{ opt }}</option>
+                        {% endfor %}
+                    </select>
+                    {% elif p.type == 'checkbox' %}
+                    <input type="checkbox" name="param__{{ action.id }}__{{ p.name }}" class="form-checkbox" {% if p.get('default', False) %}checked{% endif %}>
+                    {% elif p.type == 'textarea' %}
+                    <textarea name="param__{{ action.id }}__{{ p.name }}" class="form-textarea" rows="2" placeholder="{{ p.get('default', '') }}"></textarea>
+                    {% elif p.type == 'password' %}
+                    <input type="password" name="param__{{ action.id }}__{{ p.name }}" class="form-input" placeholder="{{ p.get('default', '') }}">
+                    {% elif p.type == 'number' %}
+                    <input type="number" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
+                    {% else %}
+                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endmacro %}
+
+    {# ── Macro: render a platform section as a grid of group cards ── #}
+    {% macro render_platform(platform_name, groups) %}
+    <div class="mb-2">
+        <div class="section-header">
+            <h2>{{ platform_name }} Actions</h2>
+        </div>
+        <div class="action-groups-grid">
+            {% for group_name, actions in groups.items() %}
+            <div class="action-group-card">
+                <div class="action-group-header">{{ group_name }}</div>
+                <div class="action-list">
+                    {% for action in actions %}
+                    {{ render_action(action) }}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endmacro %}
+
+    {% if actions_grouped.get('windows') %}
+    {{ render_platform("Windows", actions_grouped['windows']) }}
+    {% endif %}
+
+    {% if actions_grouped.get('linux') %}
+    {{ render_platform("Linux", actions_grouped['linux']) }}
+    {% endif %}
+
+    <div class="mb-2">
+        <button type="submit" class="btn btn-primary">Run Selected Actions</button>
+    </div>
+</form>
+
+<!-- Recent Operations -->
+<div class="recent-ops mt-2">
+    <div class="section-header">
+        <h2>Recent Operations</h2>
+    </div>
+    {% if operations %}
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Hostname</th>
+                    <th>Session</th>
+                    <th>Action</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for op in operations %}
+                <tr>
+                    <td><code>{{ op.id[:8] }}</code></td>
+                    <td>{{ op.hostname or '' }}</td>
+                    <td><code>{{ (op.session_id or '')[:8] }}</code></td>
+                    <td>{{ op.action_names|join(', ') if op.action_names else op.type }}</td>
+                    <td>
+                        <span class="badge badge-{{ op.status }}"
+                              {% if op.status == 'running' %}
+                              hx-get="/api/operations/{{ op.id }}/status"
+                              hx-trigger="every 3s"
+                              hx-swap="outerHTML"
+                              {% endif %}>
+                            {{ op.status }}
+                        </span>
+                    </td>
+                    <td>{{ op.created_at }}</td>
+                    <td>
+                        {% if op.status == 'running' %}
+                        <form method="POST" action="/operations/{{ op.id }}/cancel" style="display:inline">
+                            <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+                        </form>
+                        {% else %}
+                        <a href="/results/?operation_id={{ op.id }}" class="btn btn-secondary btn-sm">View</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="placeholder">No operations yet</p>
+    {% endif %}
+</div>
+{% endblock %}

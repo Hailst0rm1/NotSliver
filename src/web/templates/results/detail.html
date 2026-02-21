@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Result: {{ item.name }}{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">{{ item.name }}</h1>
+    <a href="/results" class="btn btn-secondary">Back to Results</a>
+</div>
+
+<div class="card mb-2">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-key">Type:</span>
+            <span class="detail-value"><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span></span>
+        </div>
+        {% if hostname %}
+        <div class="detail-item">
+            <span class="detail-key">Hostname:</span>
+            <span class="detail-value">{{ hostname }}</span>
+        </div>
+        {% endif %}
+        {% if item.source == 'server' %}
+        <div class="detail-item">
+            <span class="detail-key">Source:</span>
+            <span class="detail-value"><span class="badge badge-user">Sliver Server</span></span>
+        </div>
+        {% endif %}
+        {% if item.session_id %}
+        <div class="detail-item">
+            <span class="detail-key">Session:</span>
+            <span class="detail-value"><code>{{ item.session_id[:8] }}</code></span>
+        </div>
+        {% endif %}
+        {% if item.operation_id %}
+        <div class="detail-item">
+            <span class="detail-key">Operation:</span>
+            <span class="detail-value"><code>{{ item.operation_id[:8] }}</code></span>
+        </div>
+        {% endif %}
+        {% if item.collected_at %}
+        <div class="detail-item">
+            <span class="detail-key">Collected:</span>
+            <span class="detail-value">{{ item.collected_at }}</span>
+        </div>
+        {% endif %}
+        {% if item.remote_path %}
+        <div class="detail-item">
+            <span class="detail-key">Remote Path:</span>
+            <span class="detail-value">{{ item.remote_path }}</span>
+        </div>
+        {% endif %}
+        {% if item.size_bytes %}
+        <div class="detail-item">
+            <span class="detail-key">Size:</span>
+            <span class="detail-value">{{ (item.size_bytes / 1024)|round(1) }} KB</span>
+        </div>
+        {% endif %}
+        {% if item.description %}
+        <div class="detail-item">
+            <span class="detail-key">Description:</span>
+            <span class="detail-value">{{ item.description }}</span>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if item.file_path or item.source == 'server' %}
+<div class="mb-1">
+    <a href="/results/download/{{ item.id }}" class="btn btn-primary">Download File</a>
+</div>
+{% endif %}
+
+{% if file_content %}
+<div class="card">
+    <h3 class="card-title">Content</h3>
+    <div class="file-viewer">{{ file_content|ansi_to_html }}</div>
+</div>
+{% endif %}
+
+{% if op_logs %}
+<div class="card mt-2">
+    <h3 class="card-title">Operation Log</h3>
+    <div class="op-log-list">
+        {% for log in op_logs %}
+        <div class="op-log-entry op-log-{{ log.level }}">
+            <span class="op-log-time">{{ log.timestamp }}</span>
+            <span class="op-log-level">{{ log.level }}</span>
+            <span class="op-log-msg">{{ log.message|ansi_to_html }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

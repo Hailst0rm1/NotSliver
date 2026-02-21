@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1 class="page-title">Settings</h1>
+
+<div class="settings-section">
+    <h3>Sliver Connection</h3>
+
+    <div class="connection-info">
+        <div>
+            <strong>Status:</strong>
+            {% if connected %}
+            <span class="badge badge-connected">Connected</span>
+            {% else %}
+            <span class="badge badge-disconnected">Disconnected</span>
+            {% endif %}
+        </div>
+        {% if version %}
+        <div>
+            <strong>Version:</strong> {{ version }}
+        </div>
+        {% endif %}
+        {% if connected %}
+        <form method="POST" action="/settings/disconnect" style="margin-left:auto">
+            <button type="submit" class="btn btn-danger btn-sm">Disconnect</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if not connected %}
+    <div class="card">
+        <form method="POST" action="/settings/connect">
+            <div class="form-group">
+                <label class="form-label">Sliver Operator Config Path</label>
+                <input type="text" name="config_path" class="form-input" value="{{ config_path }}"
+                       placeholder="/path/to/operator.cfg">
+                <span class="form-hint">Generated via: sliver > new-operator --name operator --lhost server_ip</span>
+            </div>
+            <button type="submit" class="btn btn-success">Connect</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<div class="settings-section">
+    <h3>Data Directory</h3>
+    <div class="card mb-2">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-key">Data Root:</span>
+                <span class="detail-value"><code>{{ data_dir }}</code></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-key">Database:</span>
+                <span class="detail-value"><code>{{ data_dir }}/notsliver.db</code></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-key">Loot:</span>
+                <span class="detail-value"><code>{{ loot_dir }}</code></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-key">Payloads:</span>
+                <span class="detail-value"><code>{{ payloads_dir }}</code></span>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <form method="POST" action="/settings/data-dir">
+            <div class="form-group">
+                <label class="form-label">Change Data Directory</label>
+                <input type="text" name="data_dir" class="form-input" value="{{ stored_data_dir or data_dir }}"
+                       placeholder="/path/to/notsliver-data">
+                <span class="form-hint">All data (db, loot, payloads) will be stored here. Restart required after changing. Can also be set via <code>--data-dir</code> flag.</span>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </form>
+    </div>
+</div>
+
+<div class="settings-section">
+    <h3>Scripts Directory</h3>
+    <div class="card mb-2">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-key">Current Path:</span>
+                <span class="detail-value"><code>{{ scripts_dir }}</code></span>
+            </div>
+        </div>
+        <span class="form-hint">Directory containing scripts used by operations (WinPEAS, PrivescCheck, ADPeas, etc.). Place scripts in this directory and they will be found by name.</span>
+    </div>
+    <div class="card">
+        <form method="POST" action="/settings/scripts-dir">
+            <div class="form-group">
+                <label class="form-label">Change Scripts Directory</label>
+                <input type="text" name="scripts_dir" class="form-input" value="{{ scripts_dir }}"
+                       placeholder="/path/to/scripts">
+                <span class="form-hint">Operations look for scripts by filename in this directory. Restart required after changing.</span>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

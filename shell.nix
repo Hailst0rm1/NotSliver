@@ -1,0 +1,57 @@
+# NotSliver Development Environment
+{pkgs ? import <nixpkgs> {}}:
+let
+  python = pkgs.python311;
+  pythonPkgs = pkgs.python311Packages;
+in
+pkgs.mkShell {
+  packages = with pkgs; [
+    python
+    pythonPkgs.pip
+    pythonPkgs.virtualenv
+
+    # Python packages available in nixpkgs
+    pythonPkgs.flask
+    pythonPkgs.flask-cors
+
+    # Build deps for grpcio (sliver-py dependency)
+    gcc
+    gnumake
+    openssl
+    pkg-config
+
+    # Runtime deps for grpcio native extension
+    stdenv.cc.cc.lib
+    zlib
+
+    # Dev tools
+    git
+  ];
+
+  # Make libstdc++ and zlib available to pip-installed native extensions
+  LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+    pkgs.stdenv.cc.cc.lib
+    pkgs.zlib
+  ];
+
+  shellHook = ''
+    # Create venv if it doesn't exist (for sliver-py and grpc deps)
+    if [ ! -d .venv ]; then
+      echo "Creating virtualenv for sliver-py..."
+      python -m venv .venv --system-site-packages
+      source .venv/bin/activate
+      pip install --quiet sliver-py
+    else
+      source .venv/bin/activate
+    fi
+
+    echo ""
+    echo "NotSliver Development Environment"
+    echo "=================================="
+    echo "Python: $(python --version)"
+    echo ""
+    echo "Start: python -m src.main"
+    echo "Start with config: python -m src.main -c /path/to/operator.cfg"
+    echo ""
+  '';
+}

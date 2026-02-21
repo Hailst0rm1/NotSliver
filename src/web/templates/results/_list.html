@@ -1,0 +1,28 @@
+{% if loot_items %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Source</th>
+                <th>Type</th>
+                <th>Name</th>
+                <th>Session</th>
+                <th>Collected</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in loot_items %}
+            <tr>
+                <td>{% if item.source == 'server' %}<span class="badge badge-user">Server</span>{% else %}<span class="badge badge-local-admin">Local</span>{% endif %}</td>
+                <td><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span></td>
+                <td><a href="/results/{{ item.id }}" class="table-link">{{ item.name }}</a></td>
+                <td>{% if item.session_id %}<code>{{ item.session_id[:8] }}</code>{% else %}-{% endif %}</td>
+                <td>{{ item.collected_at or '' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No loot yet</p>
+{% endif %}

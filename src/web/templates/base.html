@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NotSliver - {% block title %}Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('static', filename='js/htmx.min.js') }}"></script>
+</head>
+<body>
+    <header class="header">
+        <div class="nav-brand">NotSliver</div>
+        <nav class="nav-links">
+            <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Dashboard</a>
+            <a href="/listeners" class="nav-link {% if '/listeners' in request.path %}active{% endif %}">Listeners</a>
+            <a href="/profiles" class="nav-link {% if '/profiles' in request.path %}active{% endif %}">Profiles</a>
+            <a href="/operations" class="nav-link {% if '/operations' in request.path %}active{% endif %}">Operations</a>
+            <a href="/results" class="nav-link {% if '/results' in request.path %}active{% endif %}">Results</a>
+            <a href="/armory" class="nav-link {% if '/armory' in request.path %}active{% endif %}">Armory</a>
+            <a href="/settings" class="nav-link {% if '/settings' in request.path %}active{% endif %}">Settings</a>
+        </nav>
+        <div class="nav-status" hx-get="/api/status" hx-trigger="every 10s" hx-swap="innerHTML">
+            <span class="badge badge-disconnected">Checking...</span>
+        </div>
+    </header>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="notifications" id="notifications">
+            {% for category, message in messages %}
+            <div class="notification notification-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

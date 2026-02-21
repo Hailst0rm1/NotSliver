@@ -1,0 +1,43 @@
+{% if sessions %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>ID</th>
+                <th>Remote Address</th>
+                <th>Hostname</th>
+                <th>Username</th>
+                <th>OS/Arch</th>
+                <th>Transport</th>
+                <th>PID</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in sessions %}
+            <tr>
+                <td><a href="/sessions/{{ s.ID }}" class="table-link">{{ s.Name }}</a></td>
+                <td><code>{{ s.ID[:8] }}</code></td>
+                <td>{{ s.RemoteAddress }}</td>
+                <td>{{ s.Hostname }}</td>
+                <td>{{ s.Username }}</td>
+                <td>{{ s.OS }}/{{ s.Arch }}</td>
+                <td>{{ s.Transport }}</td>
+                <td>{{ s.PID }}</td>
+                <td>
+                    <div class="btn-group">
+                        <a href="/sessions/{{ s.ID }}" class="btn btn-secondary btn-sm">Detail</a>
+                        <form method="POST" action="/sessions/{{ s.ID }}/kill" style="display:inline">
+                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this session?')">Kill</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No active sessions</p>
+{% endif %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Listeners{% endblock %}
+{% block content %}
+<h1 class="page-title">Listeners</h1>
+
+<div class="card mb-2">
+    <h3 class="card-title">Create Listener</h3>
+    <form method="POST" action="/listeners/create" class="listener-form">
+        <div class="form-group">
+            <label class="form-label">Type</label>
+            <select name="type" class="form-select" style="width:auto">
+                <option value="mtls">mTLS</option>
+                <option value="https">HTTPS</option>
+                <option value="http">HTTP</option>
+                <option value="dns">DNS</option>
+                <option value="wg">WireGuard</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Host</label>
+            <input type="text" name="host" class="form-input" value="0.0.0.0" style="width:150px">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Port</label>
+            <input type="number" name="port" class="form-input" value="8888" style="width:100px">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Domain (DNS only)</label>
+            <input type="text" name="domain" class="form-input" placeholder="example.com" style="width:200px">
+        </div>
+        <div class="form-group">
+            <button type="submit" class="btn btn-success">Start Listener</button>
+        </div>
+    </form>
+</div>
+
+<div class="card mb-2">
+    <h3 class="card-title">Create Stage Listener</h3>
+    <form method="POST" action="/listeners/create-stager" class="listener-form">
+        <div class="form-group">
+            <label class="form-label">Protocol</label>
+            <select name="protocol" class="form-select" style="width:auto">
+                <option value="tcp">TCP</option>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Host</label>
+            <input type="text" name="host" class="form-input" value="0.0.0.0" style="width:150px">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Port</label>
+            <input type="number" name="port" class="form-input" value="80" style="width:100px">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Profile</label>
+            <select name="profile" class="form-select" style="width:auto">
+                {% if profiles %}
+                    {% for p in profiles %}
+                    <option value="{{ p }}">{{ p }}</option>
+                    {% endfor %}
+                {% else %}
+                    <option value="" disabled selected>No profiles available</option>
+                {% endif %}
+            </select>
+        </div>
+        <div class="form-group">
+            <button type="submit" class="btn btn-success">Start Stager</button>
+        </div>
+    </form>
+</div>
+
+<div id="listeners-table">
+    {% include "listeners/_table.html" %}
+</div>
+{% endblock %}

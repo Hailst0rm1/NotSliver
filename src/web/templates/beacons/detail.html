@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import priv_badge %}
+{% block title %}Beacon {{ beacon_id[:8] }}{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">Beacon Detail</h1>
+    <a href="/" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+{% if beacon %}
+<div class="card">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-key">Status:</span>
+            <span class="detail-value">
+                <span class="status-dot status-dot-{{ 'dead' if beacon.IsDead else 'alive' }}"></span>
+                {{ 'Dead' if beacon.IsDead else 'Alive' }}
+            </span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Name:</span>
+            <span class="detail-value">{{ beacon.Name }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">ID:</span>
+            <span class="detail-value">{{ beacon.ID }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Remote Address:</span>
+            <span class="detail-value">{{ beacon.RemoteAddress }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Hostname:</span>
+            <span class="detail-value">{{ beacon.Hostname }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Username:</span>
+            <span class="detail-value">
+                {{ beacon.Username }}
+                {{ priv_badge(priv_level) }}
+            </span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">OS / Arch:</span>
+            <span class="detail-value">{{ beacon.OS }} / {{ beacon.Arch }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Transport:</span>
+            <span class="detail-value">{{ beacon.Transport }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Interval / Jitter:</span>
+            <span class="detail-value">{{ beacon.Interval|nanos_to_human }} / {{ beacon.Jitter|nanos_to_human }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">PID:</span>
+            <span class="detail-value">{{ beacon.PID }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Filename:</span>
+            <span class="detail-value">{{ beacon.Filename }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Active C2:</span>
+            <span class="detail-value">{{ beacon.ActiveC2 }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Next Checkin:</span>
+            <span class="detail-value">{{ beacon.NextCheckin }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Reconnect Interval:</span>
+            <span class="detail-value">{{ beacon.ReconnectInterval|nanos_to_human }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-2">
+    <h3 class="card-title">Quick Actions</h3>
+    <div class="btn-group">
+        <a href="/operations?target_id={{ beacon.ID }}" class="btn btn-primary">Run Operation</a>
+        <form method="POST" action="/beacons/{{ beacon.ID }}/kill" style="display:inline">
+            <button type="submit" class="btn btn-danger" onclick="return confirm('Kill this beacon?')">Kill Beacon</button>
+        </form>
+    </div>
+</div>
+
+<div class="card mt-2">
+    <h3 class="card-title">Reconfigure Beacon</h3>
+    <form method="POST" action="/beacons/{{ beacon.ID }}/reconfigure">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Interval (seconds)</label>
+                <input type="number" name="interval" class="form-input" value="{{ (beacon.Interval / 1000000000)|int }}" min="1">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Jitter (seconds)</label>
+                <input type="number" name="jitter" class="form-input" value="{{ (beacon.Jitter / 1000000000)|int }}" min="0">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Reconnect (seconds)</label>
+                <input type="number" name="reconnect" class="form-input" value="{{ (beacon.ReconnectInterval / 1000000000)|int }}" min="1">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Reconfigure</button>
+    </form>
+</div>
+{% else %}
+<p class="placeholder">Beacon {{ beacon_id[:8] }} not found or no longer active</p>
+{% endif %}
+{% endblock %}

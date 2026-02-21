@@ -1,0 +1,43 @@
+{% if beacons %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>ID</th>
+                <th>Remote Address</th>
+                <th>Hostname</th>
+                <th>Username</th>
+                <th>OS/Arch</th>
+                <th>Transport</th>
+                <th>Interval</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in beacons %}
+            <tr>
+                <td><a href="/beacons/{{ b.ID }}" class="table-link">{{ b.Name }}</a></td>
+                <td><code>{{ b.ID[:8] }}</code></td>
+                <td>{{ b.RemoteAddress }}</td>
+                <td>{{ b.Hostname }}</td>
+                <td>{{ b.Username }}</td>
+                <td>{{ b.OS }}/{{ b.Arch }}</td>
+                <td>{{ b.Transport }}</td>
+                <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>
+                <td>
+                    <div class="btn-group">
+                        <a href="/beacons/{{ b.ID }}" class="btn btn-secondary btn-sm">Detail</a>
+                        <form method="POST" action="/beacons/{{ b.ID }}/kill" style="display:inline">
+                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this beacon?')">Kill</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No active beacons</p>
+{% endif %}

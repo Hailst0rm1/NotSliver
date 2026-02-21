@@ -1,0 +1,15 @@
+{% macro priv_badge(priv_level, short=false) -%}
+{% if priv_level == 'enterprise_admin' %}
+<span class="badge badge-enterprise-admin">{{ 'EA' if short else 'Enterprise Admin' }}</span>
+{%- elif priv_level == 'domain_admin' %}
+<span class="badge badge-domain-admin">{{ 'DA' if short else 'Domain Admin' }}</span>
+{%- elif priv_level == 'backup_operator' %}
+<span class="badge badge-backup-operator">{{ 'Backup' if short else 'Backup Operator' }}</span>
+{%- elif priv_level == 'local_admin' %}
+<span class="badge badge-local-admin">Local Admin</span>
+{%- elif priv_level == 'user' %}
+<span class="badge badge-user">User</span>
+{%- else %}
+<span class="badge badge-unknown">?</span>
+{%- endif %}
+{%- endmacro %}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1 class="page-title">Dashboard</h1>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ session_count }}</div>
+        <div class="stat-label">Active Sessions</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ beacon_count }}</div>
+        <div class="stat-label">Active Beacons</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% if connected %}
+            <span style="color: var(--green);">Online</span>
+            {% else %}
+            <span style="color: var(--red);">Offline</span>
+            {% endif %}
+        </div>
+        <div class="stat-label">Sliver Server{% if version %} v{{ version }}{% endif %}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ recent_ops|length }}</div>
+        <div class="stat-label">Recent Operations</div>
+    </div>
+</div>
+
+{% if not connected %}
+<div class="card" style="border-left: 3px solid var(--yellow);">
+    <p style="color: var(--yellow);">Not connected to Sliver server. Go to <a href="/settings" class="table-link">Settings</a> to configure your operator config.</p>
+</div>
+{% endif %}
+
+<!-- Sessions -->
+<div class="mt-2">
+    <div class="section-header">
+        <h2>Sessions ({{ session_count }})</h2>
+    </div>
+    <div id="dashboard-sessions"
+         hx-get="/api/dashboard/sessions"
+         hx-trigger="every 10s"
+         hx-swap="innerHTML">
+        {% include "dashboard/_sessions_table.html" %}
+    </div>
+</div>
+
+<!-- Beacons -->
+<div class="mt-2">
+    <div class="section-header">
+        <h2>Beacons ({{ beacon_count }})</h2>
+    </div>
+    <div id="dashboard-beacons"
+         hx-get="/api/dashboard/beacons"
+         hx-trigger="every 10s"
+         hx-swap="innerHTML">
+        {% include "dashboard/_beacons_table.html" %}
+    </div>
+</div>
+
+<!-- Recent Operations -->
+<div class="recent-ops mt-2">
+    <div class="section-header">
+        <h2>Recent Operations</h2>
+    </div>
+    {% if recent_ops %}
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Hostname</th>
+                    <th>Session</th>
+                    <th>Action</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>View</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for op in recent_ops %}
+                <tr>
+                    <td><code>{{ op.id[:8] }}</code></td>
+                    <td>{{ op.hostname or '' }}</td>
+                    <td><code>{{ (op.session_id or '')[:8] }}</code></td>
+                    <td>{{ op.action_names|join(', ') if op.action_names else op.type }}</td>
+                    <td><span class="badge badge-{{ op.status }}">{{ op.status }}</span></td>
+                    <td>{{ op.created_at }}</td>
+                    <td>
+                        <a href="/results/?operation_id={{ op.id }}" class="btn btn-secondary btn-sm">View</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="placeholder">No operations yet</p>
+    {% endif %}
+</div>
+{% endblock %}

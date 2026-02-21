@@ -1,0 +1,45 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Runtime data
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*sync-conflict*
+loot/
+!loot/.gitkeep
+
+# User-provided scripts
+scripts/*.ps1
+scripts/*.exe
+!scripts/.gitkeep
+
+# Payloads
+payloads/*
+!payloads/.gitkeep
+
+# Sliver configs
+*.cfg
+
+# Env
+.env
+.venv/
+venv/
+env/
+.direnv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

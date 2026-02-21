@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import priv_badge %}
+{% block title %}Session {{ session_id[:8] }}{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">Session Detail</h1>
+    <a href="/" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+{% if session %}
+<div class="card">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-key">Status:</span>
+            <span class="detail-value">
+                <span class="status-dot status-dot-{{ 'dead' if session.IsDead else 'alive' }}"></span>
+                {{ 'Dead' if session.IsDead else 'Alive' }}
+            </span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Name:</span>
+            <span class="detail-value">{{ session.Name }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">ID:</span>
+            <span class="detail-value">{{ session.ID }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Remote Address:</span>
+            <span class="detail-value">{{ session.RemoteAddress }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Hostname:</span>
+            <span class="detail-value">{{ session.Hostname }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Username:</span>
+            <span class="detail-value">
+                {{ session.Username }}
+                {{ priv_badge(priv_level) }}
+            </span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">OS / Arch:</span>
+            <span class="detail-value">{{ session.OS }} / {{ session.Arch }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Transport:</span>
+            <span class="detail-value">{{ session.Transport }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">PID:</span>
+            <span class="detail-value">{{ session.PID }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Filename:</span>
+            <span class="detail-value">{{ session.Filename }}</span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-key">Active C2:</span>
+            <span class="detail-value">{{ session.ActiveC2 }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-2">
+    <h3 class="card-title">Quick Actions</h3>
+    <div class="btn-group">
+        <a href="/operations?target_id={{ session.ID }}" class="btn btn-primary">Run Operation</a>
+        <form method="POST" action="/sessions/{{ session.ID }}/kill" style="display:inline">
+            <button type="submit" class="btn btn-danger" onclick="return confirm('Kill this session?')">Kill Session</button>
+        </form>
+    </div>
+</div>
+{% else %}
+<p class="placeholder">Session {{ session_id[:8] }} not found or no longer active</p>
+{% endif %}
+{% endblock %}

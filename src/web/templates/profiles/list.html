@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Profiles{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Implant Profiles</h1>
+
+<div class="card mb-2">
+    <h3 class="card-title">Create Profile</h3>
+    <form method="POST" action="/profiles/create">
+        <div class="cli-input-row">
+            <span class="cli-prompt">sliver &gt;</span>
+            <input type="text" name="command" class="cli-input" required
+                   placeholder="profiles new --mtls 192.168.1.10 --os windows --arch amd64 --format shellcode my-profile"
+                   autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn btn-success btn-sm">Run</button>
+        </div>
+    </form>
+    <div class="cli-help">
+        <table class="help-table">
+            <thead><tr><th>Flag</th><th>Description</th><th>Default</th></tr></thead>
+            <tbody>
+                <tr><td><code>--mtls</code> <em>host:port</em></td><td>mTLS C2 address</td><td></td></tr>
+                <tr><td><code>--wg</code> <em>host:port</em></td><td>WireGuard C2 address</td><td></td></tr>
+                <tr><td><code>--http</code> <em>host:port</em></td><td>HTTP C2 address</td><td></td></tr>
+                <tr><td><code>--https</code> <em>host:port</em></td><td>HTTPS C2 address</td><td></td></tr>
+                <tr><td><code>--dns</code> <em>host</em></td><td>DNS C2 address</td><td></td></tr>
+                <tr><td><code>--os</code> / <code>-o</code></td><td>Operating system</td><td>windows</td></tr>
+                <tr><td><code>--arch</code> / <code>-a</code></td><td>CPU architecture</td><td>amd64</td></tr>
+                <tr><td><code>--format</code> / <code>-f</code></td><td>Output format (exe, shellcode, shared-lib, service)</td><td>shellcode</td></tr>
+                <tr><td><code>--seconds</code> / <code>-s</code></td><td>Beacon interval in seconds</td><td>60s</td></tr>
+                <tr><td><code>--jitter</code> / <code>-j</code></td><td>Beacon jitter in seconds</td><td>30s</td></tr>
+                <tr><td><code>--reconnect</code></td><td>Reconnect interval</td><td>60s</td></tr>
+                <tr><td><code>--poll-timeout</code></td><td>Long poll timeout</td><td>360s</td></tr>
+                <tr><td><code>--max-errors</code></td><td>Max connection errors</td><td>1000</td></tr>
+                <tr><td><code>--strategy</code></td><td>Connection strategy (s = sequential, r = random)</td><td>s</td></tr>
+                <tr><td><code>--debug</code></td><td>Enable debug mode</td><td>false</td></tr>
+                <tr><td><code>--evasion</code></td><td>Enable evasion features</td><td>false</td></tr>
+                <tr><td><code>--skip-symbols</code> / <code>-G</code></td><td>Skip symbol obfuscation</td><td>false</td></tr>
+                <tr><td><code>--run-at-load</code></td><td>Run at load (shared lib)</td><td>false</td></tr>
+                <tr><td><code>--canary</code> / <code>-c</code></td><td>Canary domain(s)</td><td></td></tr>
+                <tr><td><code>--limit-hostname</code></td><td>Limit to hostname</td><td></td></tr>
+                <tr><td><code>--limit-username</code></td><td>Limit to username</td><td></td></tr>
+                <tr><td><code>--limit-datetime</code></td><td>Limit to datetime</td><td></td></tr>
+                <tr><td><code>--limit-domainjoined</code></td><td>Limit to domain-joined machines</td><td>false</td></tr>
+                <tr><td><code>--limit-fileexists</code></td><td>Limit to file existence</td><td></td></tr>
+                <tr><td><code>--limit-locale</code></td><td>Limit to locale</td><td></td></tr>
+                <tr class="help-separator"><td colspan="3"><em>Last positional argument = profile name</em></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if profiles %}
+<h2 class="section-title">Existing Profiles</h2>
+{% for p in profiles %}
+<div class="card mb-2 profile-info-card">
+    <div class="profile-info-header">
+        <h3 class="card-title" style="margin:0">
+            {{ p.name }}
+            {% if p.is_beacon %}
+                <span class="badge badge-warning">beacon</span>
+            {% else %}
+                <span class="badge badge-info">session</span>
+            {% endif %}
+        </h3>
+        <form method="POST" action="/profiles/{{ p.name }}/delete" style="margin:0">
+            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Delete profile {{ p.name }}?')">Delete</button>
+        </form>
+    </div>
+    <div class="profile-info-grid">
+        <table class="info-table">
+            <tbody>
+                <tr><td class="info-label">OS/Arch</td><td>{{ p.os }}/{{ p.arch }}</td></tr>
+                <tr><td class="info-label">Format</td><td>{{ p.format }}</td></tr>
+                <tr><td class="info-label">C2 URLs</td><td>{% for url in p.c2_urls %}<code>{{ url }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+                <tr><td class="info-label">Obfuscation</td><td>{{ "enabled" if p.obfuscate else "disabled" }}</td></tr>
+                <tr><td class="info-label">Debug</td><td>{{ "enabled" if p.debug else "disabled" }}</td></tr>
+                <tr><td class="info-label">Evasion</td><td>{{ "enabled" if p.evasion else "disabled" }}</td></tr>
+                {% if p.is_beacon %}
+                <tr><td class="info-label">Beacon Interval</td><td>{{ p.beacon_interval_str }}</td></tr>
+                <tr><td class="info-label">Beacon Jitter</td><td>{{ p.beacon_jitter_str }}</td></tr>
+                {% endif %}
+                <tr><td class="info-label">Reconnect Interval</td><td>{{ p.reconnect_str }}</td></tr>
+                <tr><td class="info-label">Max Errors</td><td>{{ p.max_errors }}</td></tr>
+                {% if p.limit_hostname or p.limit_username or p.limit_datetime or p.limit_domain_joined or p.limit_file_exists or p.limit_locale %}
+                <tr><td class="info-label" colspan="2" style="color:var(--subtext0);padding-top:0.5rem">Execution Limits</td></tr>
+                {% if p.limit_hostname %}<tr><td class="info-label">Hostname</td><td>{{ p.limit_hostname }}</td></tr>{% endif %}
+                {% if p.limit_username %}<tr><td class="info-label">Username</td><td>{{ p.limit_username }}</td></tr>{% endif %}
+                {% if p.limit_datetime %}<tr><td class="info-label">Datetime</td><td>{{ p.limit_datetime }}</td></tr>{% endif %}
+                {% if p.limit_domain_joined %}<tr><td class="info-label">Domain Joined</td><td>yes</td></tr>{% endif %}
+                {% if p.limit_file_exists %}<tr><td class="info-label">File Exists</td><td>{{ p.limit_file_exists }}</td></tr>{% endif %}
+                {% if p.limit_locale %}<tr><td class="info-label">Locale</td><td>{{ p.limit_locale }}</td></tr>{% endif %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<p class="placeholder">No implant profiles</p>
+{% endif %}
+{% endblock %}
