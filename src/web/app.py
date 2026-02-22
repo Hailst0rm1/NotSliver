@@ -1,6 +1,7 @@
 """Flask application factory for NotSliver."""
 
 import re
+import time
 import logging
 from markupsafe import Markup, escape
 from flask import Flask
@@ -40,6 +41,38 @@ def nanos_to_human(nanos):
     if seconds or not parts:
         parts.append(f"{seconds}s")
     return " ".join(parts)
+
+
+def nanos_ts_ago(value):
+    """Convert a Unix timestamp to a relative 'X ago' / 'in X' string.
+
+    Auto-detects seconds vs nanoseconds: Sliver uses seconds for
+    LastCheckin/NextCheckin but nanoseconds for Interval/Jitter.
+    """
+    if not value:
+        return "never"
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return str(value)
+    # If value > 1e12 it's likely nanoseconds, otherwise seconds
+    ts_seconds = value // 1_000_000_000 if value > 1e12 else value
+    if ts_seconds <= 0:
+        return "never"
+    delta = time.time() - ts_seconds
+    if abs(delta) < 1:
+        return "just now"
+    future = delta < 0
+    delta = abs(delta)
+    if delta < 60:
+        label = f"{int(delta)}s"
+    elif delta < 3600:
+        label = f"{int(delta // 60)}m {int(delta % 60)}s"
+    elif delta < 86400:
+        label = f"{int(delta // 3600)}h {int((delta % 3600) // 60)}m"
+    else:
+        label = f"{int(delta // 86400)}d {int((delta % 86400) // 3600)}h"
+    return f"in {label}" if future else f"{label} ago"
 
 
 # ANSI SGR code -> CSS class mapping (Catppuccin Mocha)
@@ -107,6 +140,7 @@ def create_app(config_dict: dict = None) -> Flask:
 
     # Register Jinja2 template filters
     app.jinja_env.filters["nanos_to_human"] = nanos_to_human
+    app.jinja_env.filters["nanos_ts_ago"] = nanos_ts_ago
     app.jinja_env.filters["ansi_to_html"] = ansi_to_html
 
     # Initialize database

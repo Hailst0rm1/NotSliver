@@ -23,14 +23,14 @@
                 {% if sessions %}
                 <optgroup label="Sessions">
                     {% for s in sessions %}
-                    <option value="{{ s.ID }}" data-type="session">[S] {{ s.Name }} ({{ s.Hostname }} / {{ s.Username }})</option>
+                    <option value="{{ s.ID }}" data-type="session">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ s.Username }})</option>
                     {% endfor %}
                 </optgroup>
                 {% endif %}
                 {% if beacons %}
                 <optgroup label="Beacons">
                     {% for b in beacons %}
-                    <option value="{{ b.ID }}" data-type="beacon">[B] {{ b.Name }} ({{ b.Hostname }} / {{ b.Username }})</option>
+                    <option value="{{ b.ID }}" data-type="beacon">[B] {{ b.Name }} — {{ b.ID[:8] }} ({{ b.Hostname }} / {{ b.Username }})</option>
                     {% endfor %}
                 </optgroup>
                 {% endif %}
@@ -38,6 +38,35 @@
         </div>
         <input type="hidden" name="target_type" id="target-type" value="session">
     </div>
+
+    <!-- Process Spoofing Settings -->
+    <details class="card mb-2">
+        <summary class="card-title" style="cursor:pointer; user-select:none;">
+            Process Spoofing
+            <span style="font-weight:normal; font-size:0.85em; color:var(--overlay1); margin-left:0.5rem;">
+                (click to expand)
+            </span>
+        </summary>
+        <p class="form-help" style="margin-top:0.5rem;">
+            Controls which sacrificial process is spawned for execute-assembly, sideload, and similar
+            injection techniques. The parent PID is spoofed so the spawned process appears as a child
+            of the specified parent. Accepts a PID number or a process name (resolved at runtime via ps).
+        </p>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; margin-top:0.5rem;">
+            <div class="form-group">
+                <label class="form-label">Sacrificial Process</label>
+                <input type="text" name="process" class="form-input" value="C:\Windows\System32\WerFault.exe">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Process Arguments</label>
+                <input type="text" name="process_args" class="form-input" value="-u -p 1234 -s 65536">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Parent (PID or name)</label>
+                <input type="text" name="ppid" class="form-input" value="explorer.exe">
+            </div>
+        </div>
+    </details>
 
     {# ── Macro: render a single action item ── #}
     {% macro render_action(action) %}
@@ -71,7 +100,7 @@
                     {% elif p.type == 'textarea' %}
                     <textarea name="param__{{ action.id }}__{{ p.name }}" class="form-textarea" rows="2" placeholder="{{ p.get('default', '') }}"></textarea>
                     {% elif p.type == 'password' %}
-                    <input type="password" name="param__{{ action.id }}__{{ p.name }}" class="form-input" placeholder="{{ p.get('default', '') }}">
+                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
                     {% elif p.type == 'number' %}
                     <input type="number" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
                     {% else %}

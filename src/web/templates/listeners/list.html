@@ -74,4 +74,60 @@
 <div id="listeners-table">
     {% include "listeners/_table.html" %}
 </div>
+
+<h2 class="page-title" style="margin-top:2rem">Pivot Listeners</h2>
+
+<div class="card mb-2">
+    <h3 class="card-title">Create Pivot Listener</h3>
+    <form method="POST" action="/listeners/pivots/create" class="listener-form" id="pivot-form">
+        <div class="form-group">
+            <label class="form-label">Session</label>
+            <select name="session_id" class="form-select" style="width:auto" required>
+                <option value="">-- Select Session --</option>
+                {% if sessions %}
+                    {% for s in sessions %}
+                    <option value="{{ s.ID }}">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ s.Username }})</option>
+                    {% endfor %}
+                {% else %}
+                    <option value="" disabled>No active sessions</option>
+                {% endif %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Type</label>
+            <select name="type" class="form-select" style="width:auto" id="pivot-type" onchange="togglePivotFields()">
+                <option value="tcp">TCP</option>
+                <option value="named-pipe">Named Pipe</option>
+            </select>
+        </div>
+        <div class="form-group" id="tcp-interface">
+            <label class="form-label">Interface</label>
+            <input type="text" name="interface" class="form-input" value="0.0.0.0" style="width:150px">
+        </div>
+        <div class="form-group" id="tcp-port">
+            <label class="form-label">Port</label>
+            <input type="number" name="port" class="form-input" value="9898" style="width:100px">
+        </div>
+        <div class="form-group" id="pipe-name" style="display:none">
+            <label class="form-label">Pipe Name</label>
+            <input type="text" name="pipe_name" class="form-input" value="MsFteWds" style="width:200px">
+        </div>
+        <div class="form-group">
+            <button type="submit" class="btn btn-success">Start Pivot</button>
+        </div>
+    </form>
+</div>
+
+<div id="pivots-table">
+    {% include "listeners/_pivots_table.html" %}
+</div>
+
+<script>
+function togglePivotFields() {
+    var type = document.getElementById('pivot-type').value;
+    document.getElementById('tcp-interface').style.display = type === 'tcp' ? '' : 'none';
+    document.getElementById('tcp-port').style.display = type === 'tcp' ? '' : 'none';
+    document.getElementById('pipe-name').style.display = type === 'named-pipe' ? '' : 'none';
+}
+</script>
 {% endblock %}

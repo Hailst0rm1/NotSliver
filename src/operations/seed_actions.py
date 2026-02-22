@@ -85,7 +85,7 @@ DEFAULT_ACTIONS = [
         "parameters": json.dumps([]),
     },
     {
-        "id": "win-discover-winpeas",
+        "id": "win-discover-winpeas-v4",
         "name": "Run WinPEAS",
         "group_name": "Discovery",
         "platform": "windows",
@@ -104,9 +104,15 @@ DEFAULT_ACTIONS = [
             },
             {
                 "name": "arguments",
-                "label": "Arguments",
+                "label": "Checks (space-separated, empty = all)",
                 "type": "text",
-                "default": "windowscreds filesinfo fileanalysis browserinfo quiet searchpf",
+                "default": "windowscreds filesinfo browserinfo",
+            },
+            {
+                "name": "fileanalysis",
+                "label": "Include File Analysis (slow, runs separately with 30min timeout)",
+                "type": "checkbox",
+                "default": False,
             },
             {"name": "filepath", "label": "Binary Path", "type": "text", "default": "{scripts_dir}"},
         ]),
@@ -145,7 +151,7 @@ DEFAULT_ACTIONS = [
         ]),
     },
     {
-        "id": "win-privesc-winpeas",
+        "id": "win-privesc-winpeas-v4",
         "name": "Run WinPEAS",
         "group_name": "Privilege Escalation",
         "platform": "windows",
@@ -153,7 +159,7 @@ DEFAULT_ACTIONS = [
         "command_type": "python_module",
         "command": "collection.run_winpeas",
         "arguments": json.dumps({}),
-        "requires_admin": True,
+        "requires_admin": False,
         "parameters": json.dumps([
             {
                 "name": "exec_method",
@@ -164,9 +170,15 @@ DEFAULT_ACTIONS = [
             },
             {
                 "name": "arguments",
-                "label": "Arguments",
+                "label": "Checks (space-separated, empty = all)",
                 "type": "text",
-                "default": "all",
+                "default": "",
+            },
+            {
+                "name": "fileanalysis",
+                "label": "Include File Analysis (slow, runs separately with 30min timeout)",
+                "type": "checkbox",
+                "default": False,
             },
             {"name": "filepath", "label": "Binary Path", "type": "text", "default": "{scripts_dir}"},
         ]),
@@ -182,13 +194,14 @@ DEFAULT_ACTIONS = [
         "command": "callback.deploy_ligolo",
         "arguments": json.dumps({}),
         "requires_admin": False,
+        "sort_order": 10,
         "parameters": json.dumps([
             {
                 "name": "exec_method",
                 "label": "Execution Method",
                 "type": "select",
-                "options": ["execute-assembly", "execute-shellcode"],
-                "default": "execute-assembly",
+                "options": ["upload-execute", "sideload", "execute-shellcode"],
+                "default": "upload-execute",
             },
             {"name": "filepath", "label": "Agent Path", "type": "text", "default": "{scripts_dir}"},
             {"name": "insecure", "label": "Insecure (skip TLS verify)", "type": "checkbox", "default": False},
@@ -204,6 +217,7 @@ DEFAULT_ACTIONS = [
         "command": "persistence.run_persistence",
         "arguments": json.dumps({}),
         "requires_admin": False,
+        "sort_order": 20,
         "parameters": json.dumps([
             {"name": "ssh_public_key", "label": "SSH Public Key", "type": "textarea", "default": ""},
         ]),
@@ -218,9 +232,10 @@ DEFAULT_ACTIONS = [
         "command": "persistence.run_persistence",
         "arguments": json.dumps({}),
         "requires_admin": True,
+        "sort_order": 30,
         "parameters": json.dumps([
-            {"name": "admin_username", "label": "Username", "type": "text", "default": "svcadmin"},
-            {"name": "admin_password", "label": "Password", "type": "password", "default": ""},
+            {"name": "admin_username", "label": "Username", "type": "text", "default": "svc_admin"},
+            {"name": "admin_password", "label": "Password", "type": "password", "default": "Passw0rd!"},
         ]),
     },
     {
@@ -233,13 +248,30 @@ DEFAULT_ACTIONS = [
         "command": "persistence.run_persistence",
         "arguments": json.dumps({}),
         "requires_admin": True,
+        "sort_order": 40,
         "parameters": json.dumps([]),
     },
-    # --- Windows: Enumeration ---
+    # --- Windows: Execution ---
+    {
+        "id": "win-exec-hollow",
+        "name": "Hollow",
+        "group_name": "Execution",
+        "platform": "windows",
+        "description": "EarlyBird process hollowing — inject shellcode into a hollowed process",
+        "command_type": "python_module",
+        "command": "execution.run_hollow",
+        "arguments": json.dumps({}),
+        "requires_admin": False,
+        "sort_order": 10,
+        "parameters": json.dumps([
+            {"name": "process", "label": "Process to Hollow", "type": "text", "default": "WerFault.exe"},
+            {"name": "shellcode_path", "label": "Shellcode Path", "type": "text", "default": "{scripts_dir}"},
+        ]),
+    },
     {
         "id": "win-adpeas",
         "name": "ADPeas Enumeration",
-        "group_name": "Enumeration",
+        "group_name": "Privilege Escalation",
         "platform": "windows",
         "description": "Active Directory enumeration via ADPeas.ps1",
         "command_type": "python_module",
@@ -323,6 +355,11 @@ _STALE_BUILTIN_IDS = [
     # v2: WinPEAS and Ligolo reworked with exec_method/filepath params
     "win-discover-winpeas",
     "win-persist-ligolo",
+    # v3: WinPEAS split fileanalysis into separate flag, updated defaults
+    "win-privesc-winpeas",
+    # v4: WinPEAS splits windowscreds into separate in-process run
+    "win-discover-winpeas-v3",
+    "win-privesc-winpeas-v3",
 ]
 
 
@@ -343,6 +380,32 @@ def seed_default_actions():
             execute_write("DELETE FROM action_templates WHERE id = ?", (stale_id,))
             logger.info(f"Removed stale built-in action: {stale_id}")
 
+    # Update existing built-in actions to match current definitions
+    for action in DEFAULT_ACTIONS:
+        existing = db.execute(
+            "SELECT id FROM action_templates WHERE id = ? AND is_builtin = 1",
+            (action["id"],),
+        ).fetchone()
+        if existing:
+            execute_write(
+                "UPDATE action_templates SET name=?, group_name=?, platform=?, description=?, "
+                "command_type=?, command=?, arguments=?, requires_admin=?, parameters=?, sort_order=? "
+                "WHERE id=? AND is_builtin=1",
+                (
+                    action["name"],
+                    action["group_name"],
+                    action["platform"],
+                    action["description"],
+                    action["command_type"],
+                    action["command"],
+                    action["arguments"],
+                    action["requires_admin"],
+                    action["parameters"],
+                    action.get("sort_order", 100),
+                    action["id"],
+                ),
+            )
+
     inserted = 0
     for action in DEFAULT_ACTIONS:
         existing = db.execute(
@@ -351,8 +414,8 @@ def seed_default_actions():
         if not existing:
             execute_write(
                 "INSERT INTO action_templates (id, name, group_name, platform, description, "
-                "command_type, command, arguments, requires_admin, parameters, is_builtin) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                "command_type, command, arguments, requires_admin, parameters, sort_order, is_builtin) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
                 (
                     action["id"],
                     action["name"],
@@ -364,6 +427,7 @@ def seed_default_actions():
                     action["arguments"],
                     action["requires_admin"],
                     action["parameters"],
+                    action.get("sort_order", 100),
                 ),
             )
             inserted += 1

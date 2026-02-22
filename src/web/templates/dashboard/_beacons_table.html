@@ -1,4 +1,4 @@
-{% from "_macros.html" import priv_badge %}
+{% from "_macros.html" import priv_badge, integrity_badge %}
 {% if beacons %}
 <div class="table-container">
     <table>
@@ -13,7 +13,10 @@
                 <th>OS/Arch</th>
                 <th>Transport</th>
                 <th>Interval / Jitter</th>
-                <th>Priv</th>
+                <th>Last Checkin</th>
+                <th>Privilege</th>
+                <th>Integrity</th>
+                <th>Process</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -29,7 +32,11 @@
                 <td>{{ b.OS }}/{{ b.Arch }}</td>
                 <td>{{ b.Transport }}</td>
                 <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>
+                <td>{{ b.LastCheckin|nanos_ts_ago }}</td>
+                {% set pinfo = process_map.get(b.ID, ('', '')) %}
                 <td>{{ priv_badge(priv_map.get(b.ID, ''), short=true) }}</td>
+                <td>{{ integrity_badge(pinfo[0]) }}</td>
+                <td>{{ pinfo[1] or '?' }}</td>
                 <td>
                     <div class="btn-group">
                         <a href="/beacons/{{ b.ID }}" class="btn btn-secondary btn-sm">Detail</a>

@@ -40,10 +40,13 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
         action_ids: list of action template IDs to run
         target_type: "session" or "beacon"
         param_values: dict of {action_id: {param_name: value}}
+        process_config: dict with global process spoofing settings
+                        (process, process_args, ppid)
     """
     action_ids = params.get("action_ids", [])
     target_type = params.get("target_type", "session")
     param_values = params.get("param_values", {})
+    process_config = params.get("process_config", {})
 
     op = BaseOperation(op_id, target_id, target_type)
 
@@ -83,7 +86,7 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
 
         try:
             if action["command_type"] == "python_module":
-                await _run_python_module(op, target_id, target_type, action, action_params)
+                await _run_python_module(op, target_id, target_type, action, action_params, process_config)
             else:
                 await _run_generic_action(op, target_id, target_type, action, action_params)
         except asyncio.TimeoutError:
@@ -94,7 +97,7 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
     op.log("All actions completed")
 
 
-async def _run_python_module(op, target_id, target_type, action, action_params):
+async def _run_python_module(op, target_id, target_type, action, action_params, process_config=None):
     """Dynamically import and call a Python operation module."""
     module_path = action["command"]  # e.g. "collection.collect_env_vars"
     parts = module_path.rsplit(".", 1)
@@ -107,6 +110,12 @@ async def _run_python_module(op, target_id, target_type, action, action_params):
     # Build params dict to pass to the function
     func_params = dict(action_params)
     func_params["_action_id"] = action["id"]
+
+    # Inject global process spoofing settings (action-level params override)
+    if process_config:
+        for key, value in process_config.items():
+            if key not in func_params or not func_params[key]:
+                func_params[key] = value
 
     # For python modules, we call them with (op_id, session_id, params)
     # Import from src.operations.<module_name>

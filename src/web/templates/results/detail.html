@@ -69,15 +69,8 @@
 </div>
 {% endif %}
 
-{% if file_content %}
-<div class="card">
-    <h3 class="card-title">Content</h3>
-    <div class="file-viewer">{{ file_content|ansi_to_html }}</div>
-</div>
-{% endif %}
-
 {% if op_logs %}
-<div class="card mt-2">
+<div class="card">
     <h3 class="card-title">Operation Log</h3>
     <div class="op-log-list">
         {% for log in op_logs %}
@@ -88,6 +81,13 @@
         </div>
         {% endfor %}
     </div>
+</div>
+{% endif %}
+
+{% if file_content %}
+<div class="card mt-2">
+    <h3 class="card-title">Content</h3>
+    <div class="file-viewer">{{ file_content|ansi_to_html }}</div>
 </div>
 {% endif %}
 {% endblock %}

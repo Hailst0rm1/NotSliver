@@ -40,6 +40,10 @@ def index():
     data_dir_row = db.execute("SELECT value FROM config WHERE key='data_dir'").fetchone()
     stored_data_dir = data_dir_row["value"] if data_dir_row else ""
 
+    # Auto-migrate setting (default: true)
+    auto_migrate_row = db.execute("SELECT value FROM config WHERE key='auto_migrate'").fetchone()
+    auto_migrate = True if auto_migrate_row is None else auto_migrate_row["value"].lower() in ("true", "1", "yes")
+
     return render_template(
         "settings/index.html",
         connected=connected,
@@ -50,6 +54,7 @@ def index():
         payloads_dir=str(app_config.PAYLOADS_DIR),
         scripts_dir=str(app_config.SCRIPTS_DIR),
         stored_data_dir=stored_data_dir,
+        auto_migrate=auto_migrate,
     )
 
 
@@ -99,6 +104,17 @@ def set_data_dir():
         (data_dir,),
     )
     flash(f"Data directory set to: {data_dir} (restart required to take effect)", "success")
+    return redirect(url_for("settings.index"))
+
+
+@bp.route("/auto-migrate", methods=["POST"])
+def set_auto_migrate():
+    enabled = request.form.get("auto_migrate") == "on"
+    execute_write(
+        "INSERT OR REPLACE INTO config (key, value) VALUES ('auto_migrate', ?)",
+        ("true" if enabled else "false",),
+    )
+    flash(f"Auto-migrate {'enabled' if enabled else 'disabled'}", "success")
     return redirect(url_for("settings.index"))
 
 

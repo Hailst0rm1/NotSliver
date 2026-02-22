@@ -9,6 +9,8 @@ Key mismatches between sliver-py 0.0.19 and current Sliver server:
   ImplantProfile:  Name=1,Config=2  ->  ID=1,Name=2,Config=3
   ImplantC2:       Priority=1,URL=2 ->  ID=1,Priority=2,URL=3,Options=4
   ImplantConfig:   IsBeacon 2->4, GOOS 5->7, many fields renumbered/removed
+  Loot:            Type=1,LootID=2,Name=3,CredentialType=4,...
+                -> ID=1,Name=2,FileType=3,OriginHostUUID=4,Size=5,File=9
 """
 
 from google.protobuf import descriptor_pb2
@@ -117,6 +119,73 @@ def _build_file_descriptor() -> descriptor_pb2.FileDescriptorProto:
     f = msg.field.add()
     f.name, f.number, f.type, f.label = "Name", 2, 9, 1
 
+    # --- FileType enum (for Loot) ---
+    enum = fdp.enum_type.add()
+    enum.name = "FileType"
+    for name, num in [("NO_FILE", 0), ("BINARY", 1), ("TEXT", 2)]:
+        v = enum.value.add()
+        v.name = name
+        v.number = num
+
+    # --- LootFile (commonpb.File equivalent) ---
+    msg = fdp.message_type.add()
+    msg.name = "LootFile"
+    for name, num, typ in [("Name", 1, 9), ("Data", 2, 12)]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+
+    # --- Loot (server-compatible: ID=1, Name=2, FileType=3, ..., File=9) ---
+    msg = fdp.message_type.add()
+    msg.name = "Loot"
+    for name, num, typ in [
+        ("ID", 1, 9),           # string
+        ("Name", 2, 9),         # string
+        ("OriginHostUUID", 4, 9),  # string
+        ("Size", 5, 3),         # int64
+    ]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+    # FileType enum — field 3
+    f = msg.field.add()
+    f.name, f.number, f.type = "FileType", 3, 14
+    f.type_name = ".sliverpb_compat.FileType"
+    f.label = 1
+    # File (LootFile) — field 9
+    f = msg.field.add()
+    f.name, f.number, f.type = "File", 9, 11
+    f.type_name = ".sliverpb_compat.LootFile"
+    f.label = 1
+
+    # --- AllLoot wrapper ---
+    msg = fdp.message_type.add()
+    msg.name = "AllLoot"
+    f = msg.field.add()
+    f.name, f.number, f.type = "Loot", 1, 11
+    f.type_name = ".sliverpb_compat.Loot"
+    f.label = 3  # LABEL_REPEATED
+
+    # --- Host (for resolving OriginHostUUID -> Hostname) ---
+    msg = fdp.message_type.add()
+    msg.name = "Host"
+    for name, num, typ in [
+        ("ID", 1, 9),           # string
+        ("Hostname", 2, 9),     # string
+        ("HostUUID", 3, 9),     # string
+        ("OSVersion", 4, 9),    # string
+        ("Locale", 7, 9),       # string
+        ("FirstContact", 8, 3), # int64
+    ]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+
+    # --- AllHosts wrapper ---
+    msg = fdp.message_type.add()
+    msg.name = "AllHosts"
+    f = msg.field.add()
+    f.name, f.number, f.type = "Hosts", 1, 11
+    f.type_name = ".sliverpb_compat.Host"
+    f.label = 3  # LABEL_REPEATED
+
     return fdp
 
 
@@ -138,4 +207,19 @@ ImplantProfiles = message_factory.GetMessageClass(
 )
 GenerateReq = message_factory.GetMessageClass(
     _pool.FindMessageTypeByName("sliverpb_compat.GenerateReq")
+)
+LootFile = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.LootFile")
+)
+Loot = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.Loot")
+)
+AllLoot = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.AllLoot")
+)
+Host = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.Host")
+)
+AllHosts = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.AllHosts")
 )

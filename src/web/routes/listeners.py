@@ -1,4 +1,4 @@
-"""Listeners routes: list, create, kill."""
+"""Listeners routes: list, create, kill listeners and pivot listeners."""
 
 from flask import Blueprint, render_template, redirect, url_for, flash, request
 
@@ -13,12 +13,21 @@ bp = Blueprint("listeners", __name__)
 def list_listeners():
     jobs = []
     profiles = []
+    sessions = []
+    pivots = []
     try:
         jobs = submit_async_wait(sliver_client.list_jobs(), timeout=10)
     except Exception:
         flash("Failed to fetch listeners", "error")
     try:
         profiles = submit_async_wait(sliver_client.list_profiles(), timeout=10)
+    except Exception:
+        pass
+    try:
+        connected = submit_async_wait(sliver_client.is_connected(), timeout=5)
+        if connected:
+            sessions = submit_async_wait(sliver_client.list_sessions(), timeout=10)
+            pivots = submit_async_wait(sliver_client.list_all_pivot_listeners(), timeout=30)
     except Exception:
         pass
 
@@ -32,7 +41,17 @@ def list_listeners():
     except Exception:
         pass
 
-    return render_template("listeners/list.html", jobs=jobs, profiles=profiles, listener_meta=listener_meta)
+    # Filter to alive sessions only
+    alive_sessions = [s for s in sessions if not getattr(s, "IsDead", False)]
+
+    return render_template(
+        "listeners/list.html",
+        jobs=jobs,
+        profiles=profiles,
+        listener_meta=listener_meta,
+        sessions=alive_sessions,
+        pivots=pivots,
+    )
 
 
 @bp.route("/create", methods=["POST"])
@@ -122,4 +141,64 @@ def kill(job_id: int):
             flash("Failed to stop listener", "error")
     except Exception as e:
         flash(f"Error: {e}", "error")
+    return redirect(url_for("listeners.list_listeners"))
+
+
+# --- Pivot listener routes ---
+
+
+@bp.route("/pivots/create", methods=["POST"])
+def create_pivot():
+    session_id = request.form.get("session_id", "").strip()
+    pivot_type = request.form.get("type", "tcp")
+
+    if not session_id:
+        flash("No session selected", "error")
+        return redirect(url_for("listeners.list_listeners"))
+
+    if pivot_type == "tcp":
+        interface = request.form.get("interface", "0.0.0.0").strip()
+        port = request.form.get("port", "9898").strip()
+        bind_address = f"{interface}:{port}"
+    elif pivot_type == "named-pipe":
+        pipe_name = request.form.get("pipe_name", "MsFteWds").strip()
+        bind_address = pipe_name
+    else:
+        flash(f"Unknown pivot type: {pivot_type}", "error")
+        return redirect(url_for("listeners.list_listeners"))
+
+    try:
+        result = submit_async_wait(
+            sliver_client.start_pivot_listener(session_id, pivot_type, bind_address),
+            timeout=30,
+        )
+        if result:
+            flash(f"Pivot {pivot_type} started: {bind_address} (ID {result['id']})", "success")
+        else:
+            flash("Failed to start pivot listener", "error")
+    except Exception as e:
+        flash(f"Error: {e}", "error")
+
+    return redirect(url_for("listeners.list_listeners"))
+
+
+@bp.route("/pivots/<int:pivot_id>/stop", methods=["POST"])
+def stop_pivot(pivot_id: int):
+    session_id = request.form.get("session_id", "").strip()
+    if not session_id:
+        flash("Missing session ID", "error")
+        return redirect(url_for("listeners.list_listeners"))
+
+    try:
+        result = submit_async_wait(
+            sliver_client.stop_pivot_listener(session_id, pivot_id),
+            timeout=10,
+        )
+        if result:
+            flash("Pivot listener stopped", "success")
+        else:
+            flash("Failed to stop pivot listener", "error")
+    except Exception as e:
+        flash(f"Error: {e}", "error")
+
     return redirect(url_for("listeners.list_listeners"))

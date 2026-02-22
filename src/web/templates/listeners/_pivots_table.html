@@ -1,0 +1,45 @@
+{% if pivots %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Type</th>
+                <th>Bind Address</th>
+                <th>Peers</th>
+                <th>Session</th>
+                <th>Hostname</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in pivots %}
+            <tr>
+                <td><code>{{ p.id }}</code></td>
+                <td>
+                    {% if p.type == 'tcp' %}
+                    <span class="badge badge-info">TCP</span>
+                    {% elif p.type == 'named-pipe' %}
+                    <span class="badge badge-warning">Named Pipe</span>
+                    {% else %}
+                    <span class="badge badge-unknown">{{ p.type }}</span>
+                    {% endif %}
+                </td>
+                <td><code>{{ p.bind_address }}</code></td>
+                <td>{{ p.peers }}</td>
+                <td><a href="/sessions/{{ p.session_id }}" class="table-link">{{ p.session_name }}</a></td>
+                <td>{{ p.hostname }}</td>
+                <td>
+                    <form method="POST" action="/listeners/pivots/{{ p.id }}/stop" style="display:inline">
+                        <input type="hidden" name="session_id" value="{{ p.session_id }}">
+                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Stop this pivot listener?')">Stop</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No active pivot listeners</p>
+{% endif %}

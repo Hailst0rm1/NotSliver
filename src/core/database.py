@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     filename        TEXT,
     active_c2       TEXT,
     priv_level      TEXT,
+    process_integrity TEXT,
+    process_name    TEXT,
     first_seen      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_seen       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_alive        BOOLEAN DEFAULT 1
@@ -55,6 +57,8 @@ CREATE TABLE IF NOT EXISTS beacons (
     jitter          INTEGER,
     next_checkin    TIMESTAMP,
     priv_level      TEXT,
+    process_integrity TEXT,
+    process_name    TEXT,
     first_seen      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_seen       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_alive        BOOLEAN DEFAULT 1
@@ -104,6 +108,7 @@ CREATE TABLE IF NOT EXISTS loot (
     content         TEXT,
     remote_path     TEXT,
     size_bytes      INTEGER,
+    hostname        TEXT,
     collected_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (operation_id) REFERENCES operations(id)
 );
@@ -119,6 +124,7 @@ CREATE TABLE IF NOT EXISTS action_templates (
     arguments       TEXT,
     requires_admin  BOOLEAN DEFAULT 0,
     parameters      TEXT,
+    sort_order      INTEGER DEFAULT 100,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_builtin      BOOLEAN DEFAULT 1
 );
@@ -139,6 +145,11 @@ CREATE TABLE IF NOT EXISTS scripts (
     description     TEXT,
     source_url      TEXT,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS server_loot_seen (
+    loot_id     TEXT PRIMARY KEY,
+    first_seen  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_operations_session ON operations(session_id);
@@ -171,6 +182,12 @@ def _run_migrations() -> None:
         ("listeners", "profile", "ALTER TABLE listeners ADD COLUMN profile TEXT"),
         ("operation_logs", "action_id", "ALTER TABLE operation_logs ADD COLUMN action_id TEXT"),
         ("loot", "action_id", "ALTER TABLE loot ADD COLUMN action_id TEXT"),
+        ("loot", "hostname", "ALTER TABLE loot ADD COLUMN hostname TEXT"),
+        ("action_templates", "sort_order", "ALTER TABLE action_templates ADD COLUMN sort_order INTEGER DEFAULT 100"),
+        ("sessions", "process_integrity", "ALTER TABLE sessions ADD COLUMN process_integrity TEXT"),
+        ("beacons", "process_integrity", "ALTER TABLE beacons ADD COLUMN process_integrity TEXT"),
+        ("sessions", "process_name", "ALTER TABLE sessions ADD COLUMN process_name TEXT"),
+        ("beacons", "process_name", "ALTER TABLE beacons ADD COLUMN process_name TEXT"),
     ]
     for table, column, sql in migrations:
         try:
@@ -181,6 +198,19 @@ def _run_migrations() -> None:
                 logger.info(f"Migration: added {column} to {table}")
         except Exception as e:
             logger.debug(f"Migration skipped ({table}.{column}): {e}")
+
+    # Backfill hostname on loot rows that predate the hostname column
+    try:
+        _db.execute("""
+            UPDATE loot SET hostname = COALESCE(
+                (SELECT hostname FROM sessions WHERE id = loot.session_id AND hostname IS NOT NULL),
+                (SELECT hostname FROM beacons WHERE id = loot.session_id AND hostname IS NOT NULL)
+            )
+            WHERE hostname IS NULL AND session_id != ''
+        """)
+        _db.commit()
+    except Exception as e:
+        logger.debug(f"Migration skipped (loot hostname backfill): {e}")
 
     # Migrate scripts table: drop removed columns (filename, used_by)
     try:

@@ -13,3 +13,20 @@
 <span class="badge badge-unknown">?</span>
 {%- endif %}
 {%- endmacro %}
+
+{% macro integrity_badge(integrity) -%}
+{% set il = integrity|lower if integrity else '' %}
+{% if il == 'system' %}
+<span class="badge badge-enterprise-admin">System</span>
+{%- elif il == 'high' %}
+<span class="badge badge-local-admin">High</span>
+{%- elif il == 'medium' %}
+<span class="badge badge-user">Medium</span>
+{%- elif il == 'low' %}
+<span class="badge badge-unknown">Low</span>
+{%- elif integrity %}
+<span class="badge badge-unknown">{{ integrity }}</span>
+{%- else %}
+<span class="badge badge-unknown">?</span>
+{%- endif %}
+{%- endmacro %}

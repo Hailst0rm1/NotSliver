@@ -25,7 +25,7 @@ def _load_actions_grouped():
     """Load action templates from DB, grouped by platform -> group_name."""
     db = get_db()
     rows = db.execute(
-        "SELECT * FROM action_templates ORDER BY platform, group_name, name"
+        "SELECT * FROM action_templates ORDER BY platform, group_name, sort_order, name"
     ).fetchall()
 
     # Resolve dynamic defaults
@@ -152,10 +152,18 @@ def run_operations():
                 _, aid, pname = parts
                 param_values.setdefault(aid, {})[pname] = value
 
+    # Collect global process spoofing settings
+    process_config = {}
+    for field in ("process", "process_args", "ppid"):
+        val = request.form.get(field, "").strip()
+        if val:
+            process_config[field] = val
+
     params = {
         "action_ids": action_ids,
         "target_type": target_type,
         "param_values": param_values,
+        "process_config": process_config,
     }
 
     try:

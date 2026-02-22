@@ -1,4 +1,4 @@
-{% from "_macros.html" import priv_badge %}
+{% from "_macros.html" import priv_badge, integrity_badge %}
 {% if sessions %}
 <div class="table-container">
     <table>
@@ -12,7 +12,9 @@
                 <th>Username</th>
                 <th>OS/Arch</th>
                 <th>Transport</th>
-                <th>Priv</th>
+                <th>Privilege</th>
+                <th>Integrity</th>
+                <th>Process</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -27,7 +29,10 @@
                 <td>{{ s.Username }}</td>
                 <td>{{ s.OS }}/{{ s.Arch }}</td>
                 <td>{{ s.Transport }}</td>
+                {% set pinfo = process_map.get(s.ID, ('', '')) %}
                 <td>{{ priv_badge(priv_map.get(s.ID, ''), short=true) }}</td>
+                <td>{{ integrity_badge(pinfo[0]) }}</td>
+                <td>{{ pinfo[1] or '?' }}</td>
                 <td>
                     <div class="btn-group">
                         <a href="/sessions/{{ s.ID }}" class="btn btn-secondary btn-sm">Detail</a>

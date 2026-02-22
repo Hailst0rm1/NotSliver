@@ -31,26 +31,28 @@ def beacons_table():
 
 @bp.route("/dashboard/sessions")
 def dashboard_sessions():
-    from .dashboard import _get_priv_map
+    from .dashboard import _get_priv_map, _get_process_map
     sessions = []
     try:
         sessions = submit_async_wait(sliver_client.list_sessions(), timeout=10)
     except Exception:
         pass
     priv_map = _get_priv_map()
-    return render_template("dashboard/_sessions_table.html", sessions=sessions, priv_map=priv_map)
+    process_map = _get_process_map()
+    return render_template("dashboard/_sessions_table.html", sessions=sessions, priv_map=priv_map, process_map=process_map)
 
 
 @bp.route("/dashboard/beacons")
 def dashboard_beacons():
-    from .dashboard import _get_priv_map
+    from .dashboard import _get_priv_map, _get_process_map
     beacons = []
     try:
         beacons = submit_async_wait(sliver_client.list_beacons(), timeout=10)
     except Exception:
         pass
     priv_map = _get_priv_map()
-    return render_template("dashboard/_beacons_table.html", beacons=beacons, priv_map=priv_map)
+    process_map = _get_process_map()
+    return render_template("dashboard/_beacons_table.html", beacons=beacons, priv_map=priv_map, process_map=process_map)
 
 
 @bp.route("/operations/<op_id>/log")
@@ -90,20 +92,10 @@ def connection_status():
 @bp.route("/results/list")
 def results_list():
     db = get_db()
-    local_items = [
+    loot_items = [
         dict(r)
         for r in db.execute(
             "SELECT * FROM loot ORDER BY collected_at DESC LIMIT 50"
         ).fetchall()
     ]
-    for item in local_items:
-        item["source"] = "local"
-
-    # Merge server-side loot
-    try:
-        server_items = submit_async_wait(sliver_client.server_loot_list(), timeout=5)
-    except Exception:
-        server_items = []
-
-    loot_items = local_items + server_items
     return render_template("results/_list.html", loot_items=loot_items)

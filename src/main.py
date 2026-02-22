@@ -37,7 +37,7 @@ def _read_stored_config(default_db_path: str, key: str) -> str:
 def main():
     parser = argparse.ArgumentParser(description="NotSliver - Sliver C2 Operator Tool")
     parser.add_argument("--config", "-c", type=str, help="Sliver operator config file path")
-    parser.add_argument("--host", type=str, default="127.0.0.1", help="Flask bind host")
+    parser.add_argument("--host", type=str, default="0.0.0.0", help="Flask bind host")
     parser.add_argument("--port", type=int, default=5000, help="Flask bind port")
     parser.add_argument("--debug", action="store_true", help="Enable debug mode")
     parser.add_argument("--data-dir", "-d", type=str, help="Root directory for all NotSliver data (db, loot, payloads, scripts)")

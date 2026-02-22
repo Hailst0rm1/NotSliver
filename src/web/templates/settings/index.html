@@ -78,6 +78,25 @@
 </div>
 
 <div class="settings-section">
+    <h3>Auto-Migrate</h3>
+    <div class="card">
+        <form method="POST" action="/settings/auto-migrate">
+            <div class="form-group">
+                <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" name="auto_migrate" {% if auto_migrate %}checked{% endif %}
+                           style="width: auto;" onchange="this.form.submit()">
+                    Auto-migrate new sessions based on integrity level
+                </label>
+                <span class="form-hint">When enabled, new sessions are automatically migrated to a different process after enrichment:
+                    <strong>Medium</strong> integrity → <code>explorer.exe</code>,
+                    <strong>High</strong> integrity → <code>lsass.exe</code>.
+                    Uses encoder: <code>none</code>.</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="settings-section">
     <h3>Scripts Directory</h3>
     <div class="card mb-2">
         <div class="detail-grid">

@@ -65,8 +65,12 @@
             <span class="detail-value">{{ beacon.ActiveC2 }}</span>
         </div>
         <div class="detail-item">
+            <span class="detail-key">Last Checkin:</span>
+            <span class="detail-value">{{ beacon.LastCheckin|nanos_ts_ago }}</span>
+        </div>
+        <div class="detail-item">
             <span class="detail-key">Next Checkin:</span>
-            <span class="detail-value">{{ beacon.NextCheckin }}</span>
+            <span class="detail-value">{{ beacon.NextCheckin|nanos_ts_ago }}</span>
         </div>
         <div class="detail-item">
             <span class="detail-key">Reconnect Interval:</span>

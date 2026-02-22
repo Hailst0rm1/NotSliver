@@ -32,7 +32,6 @@
     <table>
         <thead>
             <tr>
-                <th>Source</th>
                 <th>Type</th>
                 <th>Name</th>
                 <th>Hostname</th>
@@ -45,7 +44,6 @@
         <tbody>
             {% for item in loot_items %}
             <tr>
-                <td>{% if item.source == 'server' %}<span class="badge badge-user">Server</span>{% else %}<span class="badge badge-local-admin">Local</span>{% endif %}</td>
                 <td><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span></td>
                 <td>{{ item.name }}</td>
                 <td>{{ item.hostname or '' }}</td>
@@ -55,7 +53,7 @@
                 <td>
                     <div class="btn-group">
                         <a href="/results/{{ item.id }}" class="btn btn-secondary btn-sm">View</a>
-                        {% if item.file_path or item.source == 'server' %}
+                        {% if item.file_path %}
                         <a href="/results/download/{{ item.id }}" class="btn btn-primary btn-sm">Download</a>
                         {% endif %}
                     </div>
