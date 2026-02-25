@@ -39,31 +39,65 @@
         <input type="hidden" name="target_type" id="target-type" value="session">
     </div>
 
-    <!-- Process Spoofing Settings -->
-    <details class="card mb-2">
-        <summary class="card-title" style="cursor:pointer; user-select:none;">
-            Process Spoofing
-            <span style="font-weight:normal; font-size:0.85em; color:var(--overlay1); margin-left:0.5rem;">
-                (click to expand)
-            </span>
+    <!-- Execution Settings (collapsible) -->
+    <details class="card mb-2 execution-settings">
+        <summary class="card-title">
+            Execution Settings
+            <span class="form-hint toggle-hint" style="font-weight:normal; margin-left:0.5rem;">(click to expand)</span>
         </summary>
-        <p class="form-help" style="margin-top:0.5rem;">
-            Controls which sacrificial process is spawned for execute-assembly, sideload, and similar
-            injection techniques. The parent PID is spoofed so the spawned process appears as a child
-            of the specified parent. Accepts a PID number or a process name (resolved at runtime via ps).
-        </p>
-        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; margin-top:0.5rem;">
-            <div class="form-group">
-                <label class="form-label">Sacrificial Process</label>
-                <input type="text" name="process" class="form-input" value="C:\Windows\System32\WerFault.exe">
+        <div class="execution-settings-body">
+            <!-- execute-assembly / sideload -->
+            <div class="execution-settings-group">
+                <div class="execution-settings-group-header">execute-assembly / sideload</div>
+                <span class="form-hint" style="display:block; margin-bottom:0.5rem;">
+                    Sacrificial process for execute-assembly and sideload actions.
+                    Also used by aliases (Seatbelt, SharpUp, sharpsh, etc.).
+                </span>
+                <div class="execution-settings-row">
+                    <div class="form-group">
+                        <label class="form-label">Sacrificial Process</label>
+                        <input type="text" name="process_config__process" class="form-input" value="{{ exec_settings.get('process', 'C:\\Windows\\System32\\WerFault.exe') }}">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Process Arguments</label>
+                        <input type="text" name="process_config__process_args" class="form-input" value="{{ exec_settings.get('process_args', '-u -p 1234 -s 65536') }}">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Parent PID (name or PID)</label>
+                        <input type="text" name="process_config__ppid" class="form-input" value="{{ exec_settings.get('ppid', 'explorer.exe') }}">
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label class="form-label">Process Arguments</label>
-                <input type="text" name="process_args" class="form-input" value="-u -p 1234 -s 65536">
+
+            <!-- execute -->
+            <div class="execution-settings-group">
+                <div class="execution-settings-group-header">execute</div>
+                <span class="form-hint" style="display:block; margin-bottom:0.5rem;">
+                    Parent PID spoofing for direct command execution
+                    (PowerShell cradles, sc.exe, LaZagne, etc.). Windows only.
+                </span>
+                <div class="execution-settings-row">
+                    <div class="form-group">
+                        <label class="form-label">Parent PID (name or PID)</label>
+                        <input type="text" name="process_config__execute_ppid" class="form-input" value="{{ exec_settings.get('execute_ppid', 'explorer.exe') }}">
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label class="form-label">Parent (PID or name)</label>
-                <input type="text" name="ppid" class="form-input" value="explorer.exe">
+
+            <!-- execute-shellcode -->
+            <div class="execution-settings-group">
+                <div class="execution-settings-group-header">execute-shellcode</div>
+                <span class="form-hint" style="display:block; margin-bottom:0.5rem;">
+                    Target process for shellcode injection. Accepts a process name
+                    (resolved to PID at runtime) or a numeric PID.
+                    Leave empty to inject into the current implant process.
+                </span>
+                <div class="execution-settings-row">
+                    <div class="form-group">
+                        <label class="form-label">Injection Target (name or PID, empty = self)</label>
+                        <input type="text" name="process_config__shellcode_pid" class="form-input" value="{{ exec_settings.get('shellcode_pid', '') }}" placeholder="e.g. notepad.exe or 1234">
+                    </div>
+                </div>
             </div>
         </div>
     </details>

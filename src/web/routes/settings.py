@@ -6,6 +6,7 @@ from ...core.async_bridge import submit_async_wait
 from ...core import sliver_client
 from ...core.database import get_db, execute_write
 from ...core import config as app_config
+from ...core.config_file import save_key
 
 bp = Blueprint("settings", __name__)
 
@@ -44,6 +45,10 @@ def index():
     auto_migrate_row = db.execute("SELECT value FROM config WHERE key='auto_migrate'").fetchone()
     auto_migrate = True if auto_migrate_row is None else auto_migrate_row["value"].lower() in ("true", "1", "yes")
 
+    # C2 IP setting
+    c2_ip_row = db.execute("SELECT value FROM config WHERE key='c2_ip'").fetchone()
+    c2_ip = c2_ip_row["value"] if c2_ip_row else ""
+
     return render_template(
         "settings/index.html",
         connected=connected,
@@ -55,6 +60,7 @@ def index():
         scripts_dir=str(app_config.SCRIPTS_DIR),
         stored_data_dir=stored_data_dir,
         auto_migrate=auto_migrate,
+        c2_ip=c2_ip,
     )
 
 
@@ -69,6 +75,7 @@ def connect():
         "INSERT OR REPLACE INTO config (key, value) VALUES ('sliver_config_path', ?)",
         (config_path,),
     )
+    save_key("sliver_config_path", config_path)
 
     try:
         result = submit_async_wait(sliver_client.connect(config_path), timeout=15)
@@ -103,6 +110,7 @@ def set_data_dir():
         "INSERT OR REPLACE INTO config (key, value) VALUES ('data_dir', ?)",
         (data_dir,),
     )
+    save_key("data_dir", data_dir)
     flash(f"Data directory set to: {data_dir} (restart required to take effect)", "success")
     return redirect(url_for("settings.index"))
 
@@ -118,6 +126,18 @@ def set_auto_migrate():
     return redirect(url_for("settings.index"))
 
 
+@bp.route("/c2-ip", methods=["POST"])
+def set_c2_ip():
+    c2_ip = request.form.get("c2_ip", "").strip()
+    execute_write(
+        "INSERT OR REPLACE INTO config (key, value) VALUES ('c2_ip', ?)",
+        (c2_ip,),
+    )
+    save_key("c2_ip", c2_ip)
+    flash(f"C2 IP set to: {c2_ip}" if c2_ip else "C2 IP cleared", "success")
+    return redirect(url_for("settings.index"))
+
+
 @bp.route("/scripts-dir", methods=["POST"])
 def set_scripts_dir():
     scripts_dir = request.form.get("scripts_dir", "").strip()
@@ -129,5 +149,6 @@ def set_scripts_dir():
         "INSERT OR REPLACE INTO config (key, value) VALUES ('scripts_dir', ?)",
         (scripts_dir,),
     )
+    save_key("scripts_dir", scripts_dir)
     flash(f"Scripts directory set to: {scripts_dir} (restart required to take effect)", "success")
     return redirect(url_for("settings.index"))

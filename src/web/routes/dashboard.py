@@ -2,7 +2,7 @@
 
 import json
 import logging
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from ...core.async_bridge import submit_async_wait, submit_async
 from ...core import sliver_client, task_manager
@@ -75,10 +75,24 @@ def _get_process_map():
     return process_map
 
 
+def _normalize_integrity(raw: str) -> str:
+    """Normalize Windows integrity level strings to simple keys.
+
+    Sliver GetPrivs may return values like 'Medium Mandatory Level',
+    'High Mandatory Level', etc.  Normalize to 'medium', 'high', etc.
+    """
+    lower = raw.strip().lower()
+    for level in ("untrusted", "low", "medium", "high", "system"):
+        if level in lower:
+            return level
+    return lower
+
+
 async def _enrich_target(target_id, target_type, table):
     """Background task: detect privilege level, process integrity and name, store in DB.
 
-    For sessions, also triggers auto-migration if enabled and integrity level matches.
+    Also triggers auto-migration if enabled and integrity level matches.
+    Skips migration if the target is already running in the migrate target process.
     """
     try:
         priv_level = await sliver_client.detect_privilege_level(target_id, target_type)
@@ -89,21 +103,38 @@ async def _enrich_target(target_id, target_type, table):
             f"process_integrity = excluded.process_integrity, process_name = excluded.process_name",
             (target_id, priv_level, process_integrity, process_name),
         )
-        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity={process_integrity}, process={process_name}")
+        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity='{process_integrity}', process={process_name}")
 
-        # Auto-migrate sessions based on integrity level
-        if target_type == "session" and target_id not in _migration_attempted:
+        # Auto-migrate based on integrity level (sessions and beacons)
+        if target_id not in _migration_attempted:
             _migration_attempted.add(target_id)
-            if _is_auto_migrate_enabled() and process_integrity:
-                migrate_target = _MIGRATE_TARGETS.get(process_integrity.lower())
-                if migrate_target:
-                    try:
-                        await sliver_client.migrate_session(target_id, migrate_target)
-                        logger.info(f"Auto-migrated session {target_id[:8]} to {migrate_target} (integrity={process_integrity})")
-                    except Exception as me:
-                        logger.warning(f"Auto-migrate failed for session {target_id[:8]} to {migrate_target}: {me}")
+            auto_migrate = _is_auto_migrate_enabled()
+            integrity_key = _normalize_integrity(process_integrity) if process_integrity else ""
+            migrate_target = _MIGRATE_TARGETS.get(integrity_key) if integrity_key else None
+            # Check if already running in the target process
+            already_in_target = (
+                migrate_target
+                and process_name
+                and process_name.lower() == migrate_target.lower()
+            )
+            logger.info(
+                f"Auto-migrate check {target_id[:8]}: enabled={auto_migrate}, "
+                f"type={target_type}, raw_integrity='{process_integrity}', "
+                f"normalized='{integrity_key}', process='{process_name}', "
+                f"migrate_target={migrate_target}, already_in_target={already_in_target}"
+            )
+            if auto_migrate and migrate_target and already_in_target:
+                logger.info(f"Auto-migrate skipped {target_id[:8]}: already in {process_name}")
+            elif auto_migrate and migrate_target:
+                try:
+                    await sliver_client.migrate_target(target_id, target_type, migrate_target)
+                    logger.info(f"Auto-migrated {target_type} {target_id[:8]} to {migrate_target} (integrity={integrity_key})")
+                except Exception as me:
+                    logger.warning(f"Auto-migrate failed for {target_type} {target_id[:8]} to {migrate_target}: {me}")
+            elif auto_migrate and process_integrity and not migrate_target:
+                logger.info(f"Auto-migrate skipped {target_id[:8]}: integrity '{integrity_key}' has no migrate target")
     except Exception as e:
-        logger.debug(f"Auto-enrich failed for {target_type} {target_id[:8]}: {e}")
+        logger.warning(f"Auto-enrich failed for {target_type} {target_id[:8]}: {e}")
     finally:
         _enrichment_pending.discard(target_id)
 
@@ -199,3 +230,77 @@ def index():
         priv_map=priv_map,
         process_map=process_map,
     )
+
+
+@bp.route("/kill-sessions", methods=["POST"])
+def kill_sessions():
+    """Kill selected sessions (or all if kill_all is set)."""
+    kill_all = request.form.get("kill_all") == "1"
+    ids = request.form.getlist("session_ids")
+
+    if kill_all:
+        try:
+            sessions = submit_async_wait(sliver_client.list_sessions(), timeout=10)
+            ids = [s.ID for s in sessions]
+        except Exception as e:
+            flash(f"Failed to list sessions: {e}", "error")
+            return redirect(url_for("dashboard.index"))
+
+    if not ids:
+        flash("No sessions selected", "error")
+        return redirect(url_for("dashboard.index"))
+
+    killed = 0
+    failed = 0
+    for sid in ids:
+        try:
+            result = submit_async_wait(sliver_client.kill_session(sid), timeout=10)
+            if result:
+                killed += 1
+            else:
+                failed += 1
+        except Exception:
+            failed += 1
+
+    msg = f"Killed {killed} session(s)"
+    if failed:
+        msg += f", {failed} failed"
+    flash(msg, "success" if not failed else "warning")
+    return redirect(url_for("dashboard.index"))
+
+
+@bp.route("/kill-beacons", methods=["POST"])
+def kill_beacons():
+    """Kill selected beacons (or all if kill_all is set)."""
+    kill_all = request.form.get("kill_all") == "1"
+    ids = request.form.getlist("beacon_ids")
+
+    if kill_all:
+        try:
+            beacons = submit_async_wait(sliver_client.list_beacons(), timeout=10)
+            ids = [b.ID for b in beacons]
+        except Exception as e:
+            flash(f"Failed to list beacons: {e}", "error")
+            return redirect(url_for("dashboard.index"))
+
+    if not ids:
+        flash("No beacons selected", "error")
+        return redirect(url_for("dashboard.index"))
+
+    killed = 0
+    failed = 0
+    for bid in ids:
+        try:
+            result = submit_async_wait(sliver_client.kill_beacon(bid), timeout=10)
+            if result:
+                killed += 1
+            else:
+                failed += 1
+        except Exception:
+            failed += 1
+
+    msg = f"Killed {killed} beacon(s)"
+    if failed:
+        msg += f", {failed} failed"
+    flash(msg, "success" if not failed else "warning")
+    return redirect(url_for("dashboard.index"))

@@ -128,6 +128,28 @@ def ansi_to_html(text):
     return Markup(result)
 
 
+def _seed_yaml_config(app_cfg: dict) -> None:
+    """Seed YAML-sourced config values into the database.
+
+    Called once at startup so that values from ~/.config/NotSliver/config.yaml
+    are available to the web UI and operations without requiring the user to
+    re-enter them through the settings page.
+    """
+    from ..core.database import execute_write
+
+    yaml_keys = {
+        "YAML_C2_IP": "c2_ip",
+        "SLIVER_CONFIG_PATH": "sliver_config_path",
+    }
+    for app_key, db_key in yaml_keys.items():
+        value = app_cfg.get(app_key, "")
+        if value:
+            execute_write(
+                "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)",
+                (db_key, value),
+            )
+
+
 def create_app(config_dict: dict = None) -> Flask:
     app = Flask(
         __name__,
@@ -145,6 +167,9 @@ def create_app(config_dict: dict = None) -> Flask:
 
     # Initialize database
     init_db(app.config.get("DATABASE_PATH", "data/notsliver.db"))
+
+    # Seed YAML config values into DB (YAML is source of truth for these keys)
+    _seed_yaml_config(app.config)
 
     # Start async background loop
     start_async_loop()

@@ -84,7 +84,12 @@
 </div>
 {% endif %}
 
-{% if file_content %}
+{% if is_html and item.file_path %}
+<div class="card mt-2">
+    <h3 class="card-title">HTML Report</h3>
+    <iframe src="/results/raw/{{ item.id }}" class="html-report-frame"></iframe>
+</div>
+{% elif file_content %}
 <div class="card mt-2">
     <h3 class="card-title">Content</h3>
     <div class="file-viewer">{{ file_content|ansi_to_html }}</div>

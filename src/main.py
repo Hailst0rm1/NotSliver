@@ -14,6 +14,7 @@ from .core.async_bridge import start_async_loop, submit_async_wait, stop_async_l
 from .core import sliver_client
 from .core.config import AppConfig, set_data_dir, set_scripts_dir
 from .core import config as cfg
+from .core.config_file import load_config as load_yaml_config
 from .web.app import create_app
 
 
@@ -48,21 +49,28 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    # Configure data directory (must happen before anything touches paths)
+    # Load persistent config from ~/.config/NotSliver/config.yaml
+    yaml_cfg = load_yaml_config()
+
+    # Configure data directory: CLI > YAML > DB > default
     default_db = str(cfg.DATA_DIR / "notsliver.db")
     if args.data_dir:
         set_data_dir(args.data_dir)
+    elif yaml_cfg.get("data_dir"):
+        set_data_dir(yaml_cfg["data_dir"])
     else:
         stored_dir = _read_stored_config(default_db, "data_dir")
         if stored_dir:
             set_data_dir(stored_dir)
 
-    # Override scripts directory if configured separately
-    # Re-read from the actual DB path (may have changed after set_data_dir)
+    # Override scripts directory: YAML > DB > default (follows data_dir)
     actual_db = str(cfg.DATA_DIR / "notsliver.db")
-    stored_scripts = _read_stored_config(actual_db, "scripts_dir")
-    if stored_scripts:
-        set_scripts_dir(stored_scripts)
+    if yaml_cfg.get("scripts_dir"):
+        set_scripts_dir(yaml_cfg["scripts_dir"])
+    else:
+        stored_scripts = _read_stored_config(actual_db, "scripts_dir")
+        if stored_scripts:
+            set_scripts_dir(stored_scripts)
 
     # Create all required directories
     cfg.DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -72,10 +80,14 @@ def main():
 
     db_path = str(cfg.DATA_DIR / "notsliver.db")
 
+    # Sliver config path: CLI > env > YAML
+    sliver_config_path = args.config or AppConfig.SLIVER_CONFIG_PATH or yaml_cfg.get("sliver_config_path", "")
+
     app_config = {
         "SECRET_KEY": AppConfig.SECRET_KEY,
-        "SLIVER_CONFIG_PATH": args.config or AppConfig.SLIVER_CONFIG_PATH,
+        "SLIVER_CONFIG_PATH": sliver_config_path,
         "DATABASE_PATH": db_path,
+        "YAML_C2_IP": yaml_cfg.get("c2_ip", ""),
     }
 
     app = create_app(app_config)

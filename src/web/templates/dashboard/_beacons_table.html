@@ -1,55 +1,67 @@
 {% from "_macros.html" import priv_badge, integrity_badge %}
 {% if beacons %}
-<div class="table-container">
-    <table>
-        <thead>
-            <tr>
-                <th>Status</th>
-                <th>Name</th>
-                <th>ID</th>
-                <th>Remote Address</th>
-                <th>Hostname</th>
-                <th>Username</th>
-                <th>OS/Arch</th>
-                <th>Transport</th>
-                <th>Interval / Jitter</th>
-                <th>Last Checkin</th>
-                <th>Privilege</th>
-                <th>Integrity</th>
-                <th>Process</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for b in beacons %}
-            <tr>
-                <td><span class="status-dot status-dot-{{ 'dead' if b.IsDead else 'alive' }}"></span></td>
-                <td><a href="/beacons/{{ b.ID }}" class="table-link">{{ b.Name }}</a></td>
-                <td><code>{{ b.ID[:8] }}</code></td>
-                <td>{{ b.RemoteAddress }}</td>
-                <td>{{ b.Hostname }}</td>
-                <td>{{ b.Username }}</td>
-                <td>{{ b.OS }}/{{ b.Arch }}</td>
-                <td>{{ b.Transport }}</td>
-                <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>
-                <td>{{ b.LastCheckin|nanos_ts_ago }}</td>
-                {% set pinfo = process_map.get(b.ID, ('', '')) %}
-                <td>{{ priv_badge(priv_map.get(b.ID, ''), short=true) }}</td>
-                <td>{{ integrity_badge(pinfo[0]) }}</td>
-                <td>{{ pinfo[1] or '?' }}</td>
-                <td>
-                    <div class="btn-group">
-                        <a href="/beacons/{{ b.ID }}" class="btn btn-secondary btn-sm">Detail</a>
-                        <form method="POST" action="/beacons/{{ b.ID }}/kill" style="display:inline">
-                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this beacon?')">Kill</button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
+<form method="POST" action="/kill-beacons" id="beacons-bulk-form">
+    <div class="bulk-actions">
+        <label class="bulk-select-label">
+            <input type="checkbox" class="form-checkbox bulk-select-all" data-target="beacon-check">
+            All
+        </label>
+        <button type="submit" class="btn btn-danger btn-sm bulk-kill-selected" disabled>Kill Selected</button>
+        <button type="submit" name="kill_all" value="1" class="btn btn-danger btn-sm" onclick="return confirm('Kill ALL beacons?')">Kill All</button>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th class="th-checkbox"></th>
+                    <th>Status</th>
+                    <th>Name</th>
+                    <th>ID</th>
+                    <th>Remote Address</th>
+                    <th>Hostname</th>
+                    <th>Username</th>
+                    <th>OS/Arch</th>
+                    <th>Transport</th>
+                    <th>Interval / Jitter</th>
+                    <th>Last Checkin</th>
+                    <th>Privilege</th>
+                    <th>Integrity</th>
+                    <th>Process</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in beacons %}
+                <tr>
+                    <td class="td-checkbox"><input type="checkbox" name="beacon_ids" value="{{ b.ID }}" class="form-checkbox bulk-check beacon-check"></td>
+                    <td><span class="status-dot status-dot-{{ 'dead' if b.IsDead else 'alive' }}"></span></td>
+                    <td><a href="/beacons/{{ b.ID }}" class="table-link">{{ b.Name }}</a></td>
+                    <td><code>{{ b.ID[:8] }}</code></td>
+                    <td>{{ b.RemoteAddress }}</td>
+                    <td>{{ b.Hostname }}</td>
+                    <td>{{ b.Username }}</td>
+                    <td>{{ b.OS }}/{{ b.Arch }}</td>
+                    <td>{{ b.Transport }}</td>
+                    <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>
+                    <td>{{ b.LastCheckin|nanos_ts_ago }}</td>
+                    {% set pinfo = process_map.get(b.ID, ('', '')) %}
+                    <td>{{ priv_badge(priv_map.get(b.ID, ''), short=true) }}</td>
+                    <td>{{ integrity_badge(pinfo[0]) }}</td>
+                    <td>{{ pinfo[1] or '?' }}</td>
+                    <td>
+                        <div class="btn-group">
+                            <a href="/beacons/{{ b.ID }}" class="btn btn-secondary btn-sm">Detail</a>
+                            <form method="POST" action="/beacons/{{ b.ID }}/kill" style="display:inline">
+                                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this beacon?')">Kill</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</form>
 {% else %}
 <p class="placeholder">No active beacons</p>
 {% endif %}

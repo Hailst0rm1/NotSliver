@@ -160,6 +160,63 @@ def get_bof_path(command_name: str, arch: str) -> Path | None:
     )
 
 
+def get_alias_path(alias_name: str) -> Path | None:
+    """Find a .NET assembly for the given Sliver alias.
+
+    Searches ~/.sliver-client/aliases/<name>/ for an alias.json manifest
+    and resolves the assembly path from it.  Falls back to globbing for
+    .exe files if no manifest is found.
+
+    Returns the Path if found, None if the alias isn't installed.
+    """
+    aliases_dir = Path.home() / ".sliver-client" / "aliases"
+    alias_dir = aliases_dir / alias_name
+    if not alias_dir.is_dir():
+        # Scan for alias.json with matching command_name
+        if aliases_dir.is_dir():
+            for subdir in aliases_dir.iterdir():
+                if not subdir.is_dir():
+                    continue
+                manifest = subdir / "alias.json"
+                if manifest.exists():
+                    try:
+                        meta = json.loads(manifest.read_text())
+                        if meta.get("command_name") == alias_name:
+                            alias_dir = subdir
+                            break
+                    except (json.JSONDecodeError, OSError):
+                        continue
+            else:
+                return None
+        else:
+            return None
+
+    # Try alias.json manifest
+    manifest = alias_dir / "alias.json"
+    if manifest.exists():
+        try:
+            meta = json.loads(manifest.read_text())
+            # alias.json has "files" list with "path" and "os" keys
+            for file_entry in meta.get("files", []):
+                if file_entry.get("os") == "windows":
+                    candidate = alias_dir / file_entry["path"]
+                    if candidate.exists():
+                        return candidate
+            # Fallback: "path" at top level (some alias formats)
+            if meta.get("path"):
+                candidate = alias_dir / meta["path"]
+                if candidate.exists():
+                    return candidate
+        except (json.JSONDecodeError, OSError, KeyError):
+            pass
+
+    # Fallback: any .exe in the directory
+    for f in alias_dir.glob("*.exe"):
+        return f
+
+    return None
+
+
 def _get_loader_path(arch: str) -> Path:
     """Resolve path to the COFF loader DLL for the given architecture."""
     filename = _COFF_LOADER_FILES.get(arch)

@@ -43,6 +43,58 @@ document.body.addEventListener('htmx:sendError', function(evt) {
     }
 });
 
+// Bulk select: select-all checkbox toggles row checkboxes and updates Kill Selected button
+function initBulkSelects(root) {
+    var selectAlls = (root || document).querySelectorAll('.bulk-select-all');
+    selectAlls.forEach(function(selectAll) {
+        var targetClass = selectAll.getAttribute('data-target');
+        var form = selectAll.closest('form');
+        if (!form) return;
+        var killBtn = form.querySelector('.bulk-kill-selected');
+
+        function updateKillBtn() {
+            var checked = form.querySelectorAll('.' + targetClass + ':checked');
+            if (killBtn) killBtn.disabled = checked.length === 0;
+        }
+
+        selectAll.addEventListener('change', function() {
+            var boxes = form.querySelectorAll('.' + targetClass);
+            boxes.forEach(function(cb) { cb.checked = selectAll.checked; });
+            updateKillBtn();
+        });
+
+        form.addEventListener('change', function(e) {
+            if (e.target.classList.contains(targetClass)) {
+                var boxes = form.querySelectorAll('.' + targetClass);
+                var allChecked = Array.prototype.every.call(boxes, function(cb) { return cb.checked; });
+                selectAll.checked = allChecked;
+                updateKillBtn();
+            }
+        });
+
+        // Confirm before submitting Kill Selected
+        if (killBtn) {
+            killBtn.addEventListener('click', function(e) {
+                var checked = form.querySelectorAll('.' + targetClass + ':checked');
+                if (checked.length === 0) {
+                    e.preventDefault();
+                    return;
+                }
+                if (!confirm('Kill ' + checked.length + ' selected?')) {
+                    e.preventDefault();
+                }
+            });
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() { initBulkSelects(); });
+
+// Re-init bulk selects after HTMX swaps (tables auto-refresh)
+document.body.addEventListener('htmx:afterSwap', function(evt) {
+    initBulkSelects(evt.detail.target);
+});
+
 // Operations: detect target type from select option data-type attribute
 document.addEventListener('DOMContentLoaded', function() {
     var targetSelect = document.getElementById('target-select');

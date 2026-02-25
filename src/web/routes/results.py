@@ -125,10 +125,35 @@ def detail(loot_id):
         except Exception:
             pass
 
+    # Detect HTML files for iframe rendering
+    is_html = False
+    if item.get("file_path"):
+        is_html = Path(item["file_path"]).suffix.lower() in (".html", ".htm")
+
     return render_template(
         "results/detail.html", item=item, file_content=file_content,
-        op_logs=op_logs, hostname=hostname,
+        op_logs=op_logs, hostname=hostname, is_html=is_html,
     )
+
+
+@bp.route("/raw/<loot_id>")
+def raw(loot_id):
+    """Serve a loot file inline (for iframe rendering of HTML reports)."""
+    try:
+        numeric_id = int(loot_id)
+    except (ValueError, TypeError):
+        abort(404)
+
+    db = get_db()
+    item = db.execute("SELECT * FROM loot WHERE id=?", (numeric_id,)).fetchone()
+    if not item:
+        abort(404)
+
+    item = dict(item)
+    if item.get("file_path") and Path(item["file_path"]).exists():
+        return send_file(item["file_path"], as_attachment=False)
+
+    abort(404)
 
 
 @bp.route("/download/<loot_id>")

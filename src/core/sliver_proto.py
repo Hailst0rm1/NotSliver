@@ -68,6 +68,15 @@ def _build_file_descriptor() -> descriptor_pb2.FileDescriptorProto:
         ("IsSharedLib", 101, 8), ("IsService", 103, 8),
         ("IsShellcode", 104, 8), ("RunAtLoad", 105, 8),
         ("DebugFile", 106, 9),
+    ]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+
+    # exports (repeated string) — field 107
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "exports", 107, 9, 3
+
+    for name, num, typ in [
         ("HTTPC2ConfigName", 150, 9), ("NetGoEnabled", 151, 8),
         ("TrafficEncodersEnabled", 152, 8),
     ]:
@@ -186,6 +195,81 @@ def _build_file_descriptor() -> descriptor_pb2.FileDescriptorProto:
     f.type_name = ".sliverpb_compat.Host"
     f.label = 3  # LABEL_REPEATED
 
+    # --- ImplantBuilds (map<string, ImplantConfig>) ---
+    # Protobuf maps are encoded as repeated nested "entry" messages.
+    msg = fdp.message_type.add()
+    msg.name = "ImplantBuilds"
+    # Nested ConfigsEntry map entry
+    entry = msg.nested_type.add()
+    entry.name = "ConfigsEntry"
+    entry.options.CopyFrom(descriptor_pb2.MessageOptions(map_entry=True))
+    f = entry.field.add()
+    f.name, f.number, f.type, f.label = "key", 1, 9, 1      # string key
+    f = entry.field.add()
+    f.name, f.number, f.type = "value", 2, 11                 # ImplantConfig value
+    f.type_name = ".sliverpb_compat.ImplantConfig"
+    f.label = 1
+    # Configs field (repeated ConfigsEntry = map)
+    f = msg.field.add()
+    f.name, f.number, f.type = "Configs", 1, 11
+    f.type_name = ".sliverpb_compat.ImplantBuilds.ConfigsEntry"
+    f.label = 3  # LABEL_REPEATED
+
+    # --- Request (commonpb.Request equivalent) ---
+    msg = fdp.message_type.add()
+    msg.name = "Request"
+    for name, num, typ in [
+        ("Async", 1, 8),        # bool
+        ("Timeout", 2, 3),      # int64
+        ("BeaconID", 8, 9),     # string — field 8 on server
+        ("SessionID", 9, 9),    # string — field 9 on server
+    ]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+
+    # --- Response (commonpb.Response equivalent) ---
+    msg = fdp.message_type.add()
+    msg.name = "Response"
+    for name, num, typ in [
+        ("Err", 1, 9),          # string
+        ("Async", 2, 8),        # bool
+        ("BeaconID", 8, 9),     # string
+        ("TaskID", 9, 9),       # string
+    ]:
+        f = msg.field.add()
+        f.name, f.number, f.type, f.label = name, num, typ, 1
+
+    # --- MigrateReq ---
+    msg = fdp.message_type.add()
+    msg.name = "MigrateReq"
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "Pid", 1, 13, 1      # uint32
+    f = msg.field.add()
+    f.name, f.number, f.type = "Config", 2, 11                 # ImplantConfig
+    f.type_name = ".sliverpb_compat.ImplantConfig"
+    f.label = 1
+    # Encoder field 3 (enum) omitted — we use NONE (0) by default
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "Name", 4, 9, 1       # string — implant name for cached shellcode lookup
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "ProcName", 5, 9, 1   # string — target process name
+    f = msg.field.add()
+    f.name, f.number, f.type = "Request", 9, 11                # Request
+    f.type_name = ".sliverpb_compat.Request"
+    f.label = 1
+
+    # --- Migrate (response) ---
+    msg = fdp.message_type.add()
+    msg.name = "Migrate"
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "Success", 1, 8, 1    # bool
+    f = msg.field.add()
+    f.name, f.number, f.type, f.label = "Pid", 2, 13, 1       # uint32
+    f = msg.field.add()
+    f.name, f.number, f.type = "Response", 9, 11               # Response
+    f.type_name = ".sliverpb_compat.Response"
+    f.label = 1
+
     return fdp
 
 
@@ -222,4 +306,19 @@ Host = message_factory.GetMessageClass(
 )
 AllHosts = message_factory.GetMessageClass(
     _pool.FindMessageTypeByName("sliverpb_compat.AllHosts")
+)
+ImplantBuilds = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.ImplantBuilds")
+)
+Request = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.Request")
+)
+Response = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.Response")
+)
+MigrateReq = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.MigrateReq")
+)
+MigrateResponse = message_factory.GetMessageClass(
+    _pool.FindMessageTypeByName("sliverpb_compat.Migrate")
 )

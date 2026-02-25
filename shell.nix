@@ -13,6 +13,7 @@ pkgs.mkShell {
     # Python packages available in nixpkgs
     pythonPkgs.flask
     pythonPkgs.flask-cors
+    pythonPkgs.pyyaml
 
     # Build deps for grpcio (sliver-py dependency)
     gcc
@@ -40,7 +41,7 @@ pkgs.mkShell {
       echo "Creating virtualenv for sliver-py..."
       python -m venv .venv --system-site-packages
       source .venv/bin/activate
-      pip install --quiet sliver-py
+      pip install --quiet sliver-py pyyaml
     else
       source .venv/bin/activate
     fi

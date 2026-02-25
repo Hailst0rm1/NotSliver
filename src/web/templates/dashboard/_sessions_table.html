@@ -1,51 +1,63 @@
 {% from "_macros.html" import priv_badge, integrity_badge %}
 {% if sessions %}
-<div class="table-container">
-    <table>
-        <thead>
-            <tr>
-                <th>Status</th>
-                <th>Name</th>
-                <th>ID</th>
-                <th>Remote Address</th>
-                <th>Hostname</th>
-                <th>Username</th>
-                <th>OS/Arch</th>
-                <th>Transport</th>
-                <th>Privilege</th>
-                <th>Integrity</th>
-                <th>Process</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for s in sessions %}
-            <tr>
-                <td><span class="status-dot status-dot-{{ 'dead' if s.IsDead else 'alive' }}"></span></td>
-                <td><a href="/sessions/{{ s.ID }}" class="table-link">{{ s.Name }}</a></td>
-                <td><code>{{ s.ID[:8] }}</code></td>
-                <td>{{ s.RemoteAddress }}</td>
-                <td>{{ s.Hostname }}</td>
-                <td>{{ s.Username }}</td>
-                <td>{{ s.OS }}/{{ s.Arch }}</td>
-                <td>{{ s.Transport }}</td>
-                {% set pinfo = process_map.get(s.ID, ('', '')) %}
-                <td>{{ priv_badge(priv_map.get(s.ID, ''), short=true) }}</td>
-                <td>{{ integrity_badge(pinfo[0]) }}</td>
-                <td>{{ pinfo[1] or '?' }}</td>
-                <td>
-                    <div class="btn-group">
-                        <a href="/sessions/{{ s.ID }}" class="btn btn-secondary btn-sm">Detail</a>
-                        <form method="POST" action="/sessions/{{ s.ID }}/kill" style="display:inline">
-                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this session?')">Kill</button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
+<form method="POST" action="/kill-sessions" id="sessions-bulk-form">
+    <div class="bulk-actions">
+        <label class="bulk-select-label">
+            <input type="checkbox" class="form-checkbox bulk-select-all" data-target="session-check">
+            All
+        </label>
+        <button type="submit" class="btn btn-danger btn-sm bulk-kill-selected" disabled>Kill Selected</button>
+        <button type="submit" name="kill_all" value="1" class="btn btn-danger btn-sm" onclick="return confirm('Kill ALL sessions?')">Kill All</button>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th class="th-checkbox"></th>
+                    <th>Status</th>
+                    <th>Name</th>
+                    <th>ID</th>
+                    <th>Remote Address</th>
+                    <th>Hostname</th>
+                    <th>Username</th>
+                    <th>OS/Arch</th>
+                    <th>Transport</th>
+                    <th>Privilege</th>
+                    <th>Integrity</th>
+                    <th>Process</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td class="td-checkbox"><input type="checkbox" name="session_ids" value="{{ s.ID }}" class="form-checkbox bulk-check session-check"></td>
+                    <td><span class="status-dot status-dot-{{ 'dead' if s.IsDead else 'alive' }}"></span></td>
+                    <td><a href="/sessions/{{ s.ID }}" class="table-link">{{ s.Name }}</a></td>
+                    <td><code>{{ s.ID[:8] }}</code></td>
+                    <td>{{ s.RemoteAddress }}</td>
+                    <td>{{ s.Hostname }}</td>
+                    <td>{{ s.Username }}</td>
+                    <td>{{ s.OS }}/{{ s.Arch }}</td>
+                    <td>{{ s.Transport }}</td>
+                    {% set pinfo = process_map.get(s.ID, ('', '')) %}
+                    <td>{{ priv_badge(priv_map.get(s.ID, ''), short=true) }}</td>
+                    <td>{{ integrity_badge(pinfo[0]) }}</td>
+                    <td>{{ pinfo[1] or '?' }}</td>
+                    <td>
+                        <div class="btn-group">
+                            <a href="/sessions/{{ s.ID }}" class="btn btn-secondary btn-sm">Detail</a>
+                            <form method="POST" action="/sessions/{{ s.ID }}/kill" style="display:inline">
+                                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Kill this session?')">Kill</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</form>
 {% else %}
 <p class="placeholder">No active sessions</p>
 {% endif %}

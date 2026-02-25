@@ -9,6 +9,7 @@ from ...core.async_bridge import submit_async_wait
 from ...core import sliver_client, task_manager
 from ...core import config as app_config
 from ...core.database import get_db
+from ...core.config_file import load_execution_settings, save_execution_settings
 from ...operations.action_runner import run_action_batch
 
 logger = logging.getLogger(__name__)
@@ -31,14 +32,25 @@ def _load_actions_grouped():
     # Resolve dynamic defaults
     scripts_dir = str(app_config.SCRIPTS_DIR) + "/"
 
+    # Read C2 IP from config for cradle defaults
+    c2_ip = ""
+    try:
+        c2_row = db.execute("SELECT value FROM config WHERE key='c2_ip'").fetchone()
+        c2_ip = c2_row["value"] if c2_row else ""
+    except Exception:
+        pass
+
     grouped = {}
     for row in rows:
         action = dict(row)
         # Parse parameters JSON and substitute dynamic defaults
         params_parsed = json.loads(action["parameters"]) if action["parameters"] else []
         for p in params_parsed:
-            if isinstance(p.get("default"), str) and "{scripts_dir}" in p["default"]:
-                p["default"] = p["default"].replace("{scripts_dir}", scripts_dir)
+            if isinstance(p.get("default"), str):
+                if "{scripts_dir}" in p["default"]:
+                    p["default"] = p["default"].replace("{scripts_dir}", scripts_dir)
+                if "{c2_ip}" in p["default"]:
+                    p["default"] = p["default"].replace("{c2_ip}", c2_ip)
         action["params_parsed"] = params_parsed
         platform = action["platform"]
         group = action["group_name"]
@@ -96,6 +108,8 @@ def index():
     recent_ops = _enrich_ops(recent_ops, sessions, beacons)
     actions_grouped = _load_actions_grouped()
 
+    exec_settings = load_execution_settings()
+
     return render_template(
         "operations/index.html",
         sessions=sessions,
@@ -103,6 +117,7 @@ def index():
         operations=recent_ops,
         actions_grouped=actions_grouped,
         connected=connected,
+        exec_settings=exec_settings,
     )
 
 
@@ -152,12 +167,15 @@ def run_operations():
                 _, aid, pname = parts
                 param_values.setdefault(aid, {})[pname] = value
 
-    # Collect global process spoofing settings
+    # Collect global execution settings
     process_config = {}
-    for field in ("process", "process_args", "ppid"):
-        val = request.form.get(field, "").strip()
-        if val:
-            process_config[field] = val
+    for key, value in request.form.items():
+        if key.startswith("process_config__"):
+            pname = key.split("__", 1)[1]
+            process_config[pname] = value
+
+    # Persist execution settings to YAML config
+    save_execution_settings(process_config)
 
     params = {
         "action_ids": action_ids,

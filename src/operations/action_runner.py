@@ -40,8 +40,6 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
         action_ids: list of action template IDs to run
         target_type: "session" or "beacon"
         param_values: dict of {action_id: {param_name: value}}
-        process_config: dict with global process spoofing settings
-                        (process, process_args, ppid)
     """
     action_ids = params.get("action_ids", [])
     target_type = params.get("target_type", "session")
@@ -80,13 +78,18 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
 
         action_params = param_values.get(action_id, {})
 
+        # Inject global process spoofing config (action-level params take precedence)
+        for k, v in process_config.items():
+            if k not in action_params:
+                action_params[k] = v
+
         # Scope logs and loot to this action
         op.action_id = action_id
         op.log(f"Running: {action['name']}")
 
         try:
             if action["command_type"] == "python_module":
-                await _run_python_module(op, target_id, target_type, action, action_params, process_config)
+                await _run_python_module(op, target_id, target_type, action, action_params)
             else:
                 await _run_generic_action(op, target_id, target_type, action, action_params)
         except asyncio.TimeoutError:
@@ -97,7 +100,7 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
     op.log("All actions completed")
 
 
-async def _run_python_module(op, target_id, target_type, action, action_params, process_config=None):
+async def _run_python_module(op, target_id, target_type, action, action_params):
     """Dynamically import and call a Python operation module."""
     module_path = action["command"]  # e.g. "collection.collect_env_vars"
     parts = module_path.rsplit(".", 1)
@@ -110,12 +113,6 @@ async def _run_python_module(op, target_id, target_type, action, action_params, 
     # Build params dict to pass to the function
     func_params = dict(action_params)
     func_params["_action_id"] = action["id"]
-
-    # Inject global process spoofing settings (action-level params override)
-    if process_config:
-        for key, value in process_config.items():
-            if key not in func_params or not func_params[key]:
-                func_params[key] = value
 
     # For python modules, we call them with (op_id, session_id, params)
     # Import from src.operations.<module_name>

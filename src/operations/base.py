@@ -168,6 +168,57 @@ def parse_process_params(params: dict) -> dict:
     return {"process": process, "process_args": process_args, "ppid": ppid}
 
 
+def parse_execute_params(params: dict) -> dict:
+    """Extract execution parameters for the 'execute' method (ppid only).
+
+    Uses the dedicated execute_ppid field if set, otherwise falls
+    back to the general ppid field for backward compatibility.
+
+    Returns a dict with:
+        ppid: str — parent PID (numeric or process name, resolved later)
+    """
+    ppid = params.get("execute_ppid", "").strip()
+    if not ppid:
+        ppid = params.get("ppid", "").strip() or DEFAULT_PPID_NAME
+    return {"ppid": ppid}
+
+
+def parse_shellcode_params(params: dict) -> dict:
+    """Extract shellcode injection parameters.
+
+    Returns a dict with:
+        shellcode_pid: str — target process name or PID for injection.
+                             Empty string means pid 0 (inject into self).
+    """
+    return {"shellcode_pid": params.get("shellcode_pid", "").strip()}
+
+
+async def resolve_shellcode_pid(session, pid_value: str) -> int:
+    """Resolve a shellcode injection target to an integer PID.
+
+    Accepts either a numeric PID string or a process name (e.g. "notepad.exe").
+    If a name is given, uses ps() to find the first matching process.
+    Returns 0 if empty or resolution fails (pid 0 = inject into current process).
+    """
+    if not pid_value:
+        return 0
+    pid_value = pid_value.strip()
+    if not pid_value:
+        return 0
+    try:
+        return int(pid_value)
+    except ValueError:
+        pass
+    try:
+        processes = await session.ps()
+        for proc in processes:
+            if hasattr(proc, "Executable") and proc.Executable.lower() == pid_value.lower():
+                return proc.Pid
+    except Exception as e:
+        logger.warning(f"ps() failed during shellcode PID resolution: {e}")
+    return 0
+
+
 async def upload_overwrite(session, remote_path: str, data: bytes, timeout: int = 60):
     """Upload a file to the target with Overwrite=true.
 
@@ -194,16 +245,20 @@ async def upload_overwrite(session, remote_path: str, data: bytes, timeout: int 
     return await call(raw_request, timeout=timeout)
 
 
-async def execute_long(session, exe: str, args: list[str] = None, output: bool = True, timeout: int = 300):
-    """Execute a command with a custom timeout.
+async def execute_long(
+    session, exe: str, args: list[str] = None, output: bool = True,
+    timeout: int = 300, ppid: int = 0,
+):
+    """Execute a command with a custom timeout and optional PPID spoofing.
 
-    sliver-py's session.execute() hardcodes timeout=self.timeout.
-    This builds the request manually to allow longer deadlines for
-    slow commands (e.g. Add-WindowsCapability).
+    sliver-py's session.execute() hardcodes timeout=self.timeout and
+    doesn't expose PPid.  This builds the request manually.
     """
     from sliver.pb.sliverpb import sliver_pb2
 
     req = sliver_pb2.ExecuteReq(Path=exe, Args=args or [], Output=output)
+    if ppid:
+        req.PPid = ppid
     req.Request.SessionID = session._session.ID
     req.Request.Timeout = int(timeout * 1_000_000_000)
     return await session._stub.Execute(req, timeout=timeout)
@@ -222,7 +277,7 @@ def _encode_varint(value: int) -> bytes:
 async def execute_assembly_inprocess(
     session,
     assembly: bytes,
-    arguments: str = "",
+    arguments: str | list[str] = "",
     timeout: int = 600,
     process: str = "",
     ppid: int = 0,
@@ -232,6 +287,9 @@ async def execute_assembly_inprocess(
 
     sliver-py's execute_assembly() doesn't expose InProcess or per-call
     timeout, so we build the protobuf request and call the gRPC stub directly.
+
+    Arguments can be a string (split on whitespace) or a list of strings
+    (each element becomes one Main(string[] args) entry).
 
     Note: Sliver's server converts Request.Timeout via Go's time.Duration()
     which uses nanoseconds.  We must pass seconds * 1e9 so the server
@@ -259,11 +317,17 @@ async def execute_assembly_inprocess(
     req.Request.SessionID = session._session.ID
     req.Request.Timeout = int(timeout * 1_000_000_000)
 
+    # Build argument list: accept str (split on whitespace) or list[str]
+    if isinstance(arguments, list):
+        arg_list = arguments
+    else:
+        arg_list = arguments.split() if arguments else []
+
     # Serialize base request, then append Arguments as repeated string
     # field 2 entries (tag 0x12 = field 2, wire type 2)
     base_bytes = req.SerializeToString()
     args_bytes = b""
-    for arg in arguments.split():
+    for arg in arg_list:
         encoded = arg.encode("utf-8")
         args_bytes += b"\x12" + _encode_varint(len(encoded)) + encoded
 
