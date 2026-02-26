@@ -24,6 +24,16 @@ async def run_persistence(op_id: str, session_id: str, params: dict):
         else:
             op.log("No SSH public key provided", level="error")
 
+    elif action_id.endswith("-domain-admin"):
+        # win-persist-domain-admin (must be checked before -admin)
+        username = params.get("admin_username", "svcadmin")
+        password = params.get("admin_password", "")
+        if password:
+            op.log(f"Creating domain user: {username}")
+            await create_domain_admin(session, op, username, password)
+        else:
+            op.log("No password provided for domain user", level="error")
+
     elif action_id.endswith("-admin"):
         # win-persist-admin
         username = params.get("admin_username", "svcadmin")
@@ -33,16 +43,6 @@ async def run_persistence(op_id: str, session_id: str, params: dict):
             await create_admin_user(session, op, username, password)
         else:
             op.log("No password provided for admin user", level="error")
-
-    elif action_id.endswith("-domain-admin"):
-        # win-persist-domain-admin
-        username = params.get("admin_username", "svcadmin")
-        password = params.get("admin_password", "")
-        if password:
-            op.log(f"Creating domain user: {username}")
-            await create_domain_admin(session, op, username, password)
-        else:
-            op.log("No password provided for domain user", level="error")
 
     elif action_id.endswith("-elevate"):
         # win-persist-elevate

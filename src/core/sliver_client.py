@@ -65,6 +65,24 @@ async def get_version() -> Optional[str]:
 _session_hostname_cache: dict[str, str] = {}
 """In-memory cache of session/beacon ID -> Hostname, refreshed on every list call."""
 
+_session_username_cache: dict[str, str] = {}
+"""In-memory cache of session/beacon ID -> Username, refreshed on every list call."""
+
+
+def _persist_session_info(table: str, sid: str, hostname: str, username: str):
+    """Upsert hostname and username into the sessions/beacons DB table."""
+    try:
+        from .database import execute_write
+        execute_write(
+            f"INSERT INTO {table} (id, hostname, username) VALUES (?, ?, ?) "
+            f"ON CONFLICT(id) DO UPDATE SET "
+            f"hostname = COALESCE(NULLIF(excluded.hostname, ''), {table}.hostname), "
+            f"username = COALESCE(NULLIF(excluded.username, ''), {table}.username)",
+            (sid, hostname, username),
+        )
+    except Exception:
+        pass  # DB may not be initialized yet during startup
+
 
 async def list_sessions() -> list:
     if not _connected or _client is None:
@@ -75,6 +93,10 @@ async def list_sessions() -> list:
         for s in result:
             if s.ID and s.Hostname:
                 _session_hostname_cache[s.ID] = s.Hostname
+            if s.ID and s.Username:
+                _session_username_cache[s.ID] = s.Username
+            if s.ID and (s.Hostname or s.Username):
+                _persist_session_info("sessions", s.ID, s.Hostname or "", s.Username or "")
         return result
     except Exception as e:
         logger.error(f"Failed to list sessions: {e}")
@@ -90,6 +112,10 @@ async def list_beacons() -> list:
         for b in result:
             if b.ID and b.Hostname:
                 _session_hostname_cache[b.ID] = b.Hostname
+            if b.ID and b.Username:
+                _session_username_cache[b.ID] = b.Username
+            if b.ID and (b.Hostname or b.Username):
+                _persist_session_info("beacons", b.ID, b.Hostname or "", b.Username or "")
         return result
     except Exception as e:
         logger.error(f"Failed to list beacons: {e}")
@@ -103,6 +129,11 @@ def get_hostname_for_session(session_id: str) -> str:
     every dashboard poll cycle, so it stays current.
     """
     return _session_hostname_cache.get(session_id, "")
+
+
+def get_username_for_session(session_id: str) -> str:
+    """Look up username for a session/beacon ID from the in-memory cache."""
+    return _session_username_cache.get(session_id, "")
 
 
 async def interact_session(session_id: str):

@@ -219,7 +219,7 @@ async def resolve_shellcode_pid(session, pid_value: str) -> int:
     return 0
 
 
-async def upload_overwrite(session, remote_path: str, data: bytes, timeout: int = 60):
+async def upload_overwrite(session, remote_path: str, data: bytes, timeout: int = 300):
     """Upload a file to the target with Overwrite=true.
 
     sliver-py 0.0.19's UploadReq proto doesn't include the Overwrite field

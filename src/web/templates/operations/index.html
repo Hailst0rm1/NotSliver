@@ -17,7 +17,7 @@
     <!-- Target Selector -->
     <div class="card mb-2">
         <h3 class="card-title">Target</h3>
-        <div class="form-group">
+        <div class="target-row">
             <select name="target_id" id="target-select" class="form-select" required>
                 <option value="">-- Select Target --</option>
                 {% if sessions %}
@@ -35,6 +35,7 @@
                 </optgroup>
                 {% endif %}
             </select>
+            <button type="submit" class="btn btn-primary">Run Selected Actions</button>
         </div>
         <input type="hidden" name="target_type" id="target-type" value="session">
     </div>
@@ -121,16 +122,22 @@
             {% if action.params_parsed %}
             <div class="action-params">
                 {% for p in action.params_parsed %}
-                <div class="form-group">
+                {% if p.type == 'checkbox' %}
+                <div class="form-group"{% if p.get('show_if') %} data-show-if='{{ p.show_if | tojson }}' data-action-prefix="param__{{ action.id }}__" style="display:none"{% endif %}>
+                    <label class="form-checkbox-label action-param-checkbox">
+                        <input type="checkbox" name="param__{{ action.id }}__{{ p.name }}" class="form-checkbox" {% if p.get('default', False) %}checked{% endif %}>
+                        {{ p.label }}
+                    </label>
+                </div>
+                {% else %}
+                <div class="form-group"{% if p.get('show_if') %} data-show-if='{{ p.show_if | tojson }}' data-action-prefix="param__{{ action.id }}__" style="display:none"{% endif %}>
                     <label class="form-label">{{ p.label }}</label>
                     {% if p.type == 'select' %}
-                    <select name="param__{{ action.id }}__{{ p.name }}" class="form-select">
+                    <select name="param__{{ action.id }}__{{ p.name }}" class="form-select param-driver">
                         {% for opt in p.options %}
                         <option value="{{ opt }}" {% if opt == p.get('default', '') %}selected{% endif %}>{{ opt }}</option>
                         {% endfor %}
                     </select>
-                    {% elif p.type == 'checkbox' %}
-                    <input type="checkbox" name="param__{{ action.id }}__{{ p.name }}" class="form-checkbox" {% if p.get('default', False) %}checked{% endif %}>
                     {% elif p.type == 'textarea' %}
                     <textarea name="param__{{ action.id }}__{{ p.name }}" class="form-textarea" rows="2" placeholder="{{ p.get('default', '') }}"></textarea>
                     {% elif p.type == 'password' %}
@@ -138,9 +145,11 @@
                     {% elif p.type == 'number' %}
                     <input type="number" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
                     {% else %}
-                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
+                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}"{% if p.get('dynamic_default') %} data-dynamic-default='{{ p.dynamic_default | tojson }}'{% endif %}>
                     {% endif %}
+                    {% if p.get('hint') %}<span class="form-hint">{{ p.hint }}</span>{% endif %}
                 </div>
+                {% endif %}
                 {% endfor %}
             </div>
             {% endif %}
@@ -150,7 +159,7 @@
 
     {# ── Macro: render a platform section as a grid of group cards ── #}
     {% macro render_platform(platform_name, groups) %}
-    <div class="mb-2">
+    <div class="mb-2 platform-section">
         <div class="section-header">
             <h2>{{ platform_name }} Actions</h2>
         </div>
@@ -177,8 +186,8 @@
     {{ render_platform("Linux", actions_grouped['linux']) }}
     {% endif %}
 
-    <div class="mb-2">
-        <button type="submit" class="btn btn-primary">Run Selected Actions</button>
+    <div class="mb-2" style="text-align:center">
+        <button type="submit" class="btn btn-primary run-actions-btn">Run Selected Actions</button>
     </div>
 </form>
 

@@ -416,6 +416,31 @@ tbody tr:hover td {
     flex: 1;
 }
 
+/* Operations: target row (select + run button) */
+.target-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.target-row .form-select {
+    flex: 1;
+}
+
+/* Operations: bottom run button */
+.run-actions-btn {
+    min-width: 300px;
+    padding: 0.6rem 2rem;
+    font-size: 0.95rem;
+    text-align: center;
+    justify-content: center;
+}
+
+/* Operations: centered platform sections */
+.platform-section > .section-header {
+    justify-content: center;
+}
+
 /* Operations Grid */
 .ops-grid {
     display: grid;
@@ -1017,6 +1042,7 @@ button[disabled] {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+    justify-content: center;
 }
 
 .action-group-card {
@@ -1094,6 +1120,15 @@ button[disabled] {
     max-width: 180px;
 }
 
+.action-param-checkbox {
+    font-size: 0.75rem;
+    margin-bottom: 0;
+}
+
+.action-params .form-group:has(.action-param-checkbox) {
+    flex-basis: 100%;
+}
+
 /* Section headers on dashboard */
 .section-header {
     display: flex;
@@ -1142,6 +1177,189 @@ button[disabled] {
     text-align: center;
     padding-left: 0.5rem;
     padding-right: 0.25rem;
+}
+
+/* Findings: severity callout banners on result detail */
+.findings-callouts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.finding-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    border-radius: 6px;
+    border-left: 4px solid;
+}
+
+.finding-callout.finding-high {
+    background-color: rgba(243, 139, 168, 0.08);
+    border-left-color: var(--red);
+}
+
+.finding-callout.finding-medium {
+    background-color: rgba(250, 179, 135, 0.08);
+    border-left-color: var(--peach);
+}
+
+.finding-callout.finding-low {
+    background-color: rgba(137, 180, 250, 0.08);
+    border-left-color: var(--blue);
+}
+
+.finding-severity-icon {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.7rem;
+    margin-top: 1px;
+}
+
+.finding-icon-high {
+    background-color: var(--red);
+    color: var(--crust);
+}
+
+.finding-icon-medium {
+    background-color: var(--peach);
+    color: var(--crust);
+}
+
+.finding-icon-low {
+    background-color: var(--blue);
+    color: var(--crust);
+}
+
+.finding-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.9rem;
+    color: var(--text);
+}
+
+.finding-detail {
+    color: var(--subtext0);
+    font-size: 0.8rem;
+}
+
+/* Findings: parsed output segments */
+.finding-segment {
+    border-left: 3px solid var(--surface1);
+}
+
+.finding-segment-high {
+    border-left-color: var(--red);
+}
+
+.finding-segment-medium {
+    border-left-color: var(--peach);
+}
+
+.finding-segment-low {
+    border-left-color: var(--blue);
+}
+
+.finding-segment-title-high { color: var(--red); }
+.finding-segment-title-medium { color: var(--peach); }
+.finding-segment-title-low { color: var(--blue); }
+
+.finding-segment-content {
+    max-height: 400px;
+}
+
+/* Inline text highlights (e.g. privilege names in sa-whoami) */
+.finding-hl {
+    font-weight: 700;
+}
+
+.finding-hl-high {
+    color: var(--red);
+}
+
+.finding-hl-medium {
+    color: var(--peach);
+}
+
+.finding-hl-low {
+    color: var(--blue);
+}
+
+/* Severity indicators in results list table */
+.severity-indicators {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+.sev-indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0 0.35rem;
+}
+
+.sev-high {
+    background-color: var(--red);
+    color: var(--crust);
+}
+
+.sev-medium {
+    background-color: var(--peach);
+    color: var(--crust);
+}
+
+.sev-low {
+    background-color: var(--blue);
+    color: var(--crust);
+}
+
+/* Results: inline rename */
+.loot-name-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.loot-rename-btn {
+    padding: 0.15rem 0.35rem;
+    font-size: 0.75rem;
+    opacity: 0;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+}
+
+tr:hover .loot-rename-btn {
+    opacity: 0.7;
+}
+
+.loot-rename-btn:hover {
+    opacity: 1 !important;
+}
+
+.loot-rename-form {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.loot-rename-form .form-input-sm {
+    padding: 0.2rem 0.4rem;
+    font-size: 0.85rem;
+    min-width: 120px;
 }
 
 /* Utility */

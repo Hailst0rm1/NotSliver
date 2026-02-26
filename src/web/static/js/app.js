@@ -72,7 +72,7 @@ function initBulkSelects(root) {
             }
         });
 
-        // Confirm before submitting Kill Selected
+        // Confirm before submitting bulk action
         if (killBtn) {
             killBtn.addEventListener('click', function(e) {
                 var checked = form.querySelectorAll('.' + targetClass + ':checked');
@@ -80,7 +80,8 @@ function initBulkSelects(root) {
                     e.preventDefault();
                     return;
                 }
-                if (!confirm('Kill ' + checked.length + ' selected?')) {
+                var action = killBtn.textContent.trim().replace(' Selected', '');
+                if (!confirm(action + ' ' + checked.length + ' selected?')) {
                     e.preventDefault();
                 }
             });
@@ -95,6 +96,83 @@ document.body.addEventListener('htmx:afterSwap', function(evt) {
     initBulkSelects(evt.detail.target);
 });
 
+// Operations: conditional param visibility (show_if) and dynamic defaults
+document.addEventListener('DOMContentLoaded', function() {
+    function updateConditionalParams(container) {
+        var groups = container.querySelectorAll('[data-show-if]');
+        groups.forEach(function(group) {
+            var showIf = JSON.parse(group.getAttribute('data-show-if'));
+            var prefix = group.getAttribute('data-action-prefix');
+            var visible = true;
+            for (var paramName in showIf) {
+                var allowedValues = showIf[paramName];
+                var driver = container.querySelector('[name="' + prefix + paramName + '"]');
+                if (driver) {
+                    // Checkboxes: use checked state ("on"/"off"), not .value (always "on")
+                    var driverValue = (driver.type === 'checkbox')
+                        ? (driver.checked ? 'on' : 'off')
+                        : driver.value;
+                    visible = allowedValues.indexOf(driverValue) !== -1;
+                }
+            }
+            group.style.display = visible ? '' : 'none';
+            // Disable hidden inputs so they don't submit
+            var inputs = group.querySelectorAll('input, select, textarea');
+            inputs.forEach(function(inp) { inp.disabled = !visible; });
+        });
+    }
+
+    function updateDynamicDefaults(container) {
+        var fields = container.querySelectorAll('[data-dynamic-default]');
+        fields.forEach(function(field) {
+            var dynDef = JSON.parse(field.getAttribute('data-dynamic-default'));
+            var prefix = field.closest('[data-action-prefix]');
+            if (!prefix) {
+                // Find the prefix from any sibling show_if element, or derive from field name
+                var fieldName = field.name || '';
+                var parts = fieldName.split('__');
+                if (parts.length >= 3) {
+                    var actionId = parts[1];
+                    // Find which driver key maps to our dynamic_default
+                    for (var driverParam in dynDef) {
+                        // driverParam is a value not a param name; we need the select that drives this
+                        break;
+                    }
+                }
+            }
+            // Find the driving select by looking for selects whose option values match dynDef keys
+            var actionParams = field.closest('.action-params');
+            if (!actionParams) return;
+            var selects = actionParams.querySelectorAll('select.param-driver');
+            selects.forEach(function(sel) {
+                if (dynDef[sel.value] !== undefined) {
+                    // Only update if the field is empty or matches a previous dynamic default
+                    var currentVal = field.value;
+                    var isDynamic = !currentVal;
+                    for (var k in dynDef) {
+                        if (currentVal === dynDef[k]) { isDynamic = true; break; }
+                    }
+                    if (isDynamic || currentVal === '') {
+                        field.value = dynDef[sel.value];
+                    }
+                }
+            });
+        });
+    }
+
+    // Wire up change listeners on param-driver selects and checkboxes
+    document.querySelectorAll('.action-params').forEach(function(container) {
+        updateConditionalParams(container);
+        updateDynamicDefaults(container);
+        container.addEventListener('change', function(e) {
+            if (e.target.classList.contains('param-driver') || e.target.type === 'checkbox') {
+                updateConditionalParams(container);
+                updateDynamicDefaults(container);
+            }
+        });
+    });
+});
+
 // Operations: detect target type from select option data-type attribute
 document.addEventListener('DOMContentLoaded', function() {
     var targetSelect = document.getElementById('target-select');
@@ -106,4 +184,95 @@ document.addEventListener('DOMContentLoaded', function() {
             targetType.value = type || 'session';
         });
     }
+});
+
+// Results: hidden form for rename and single-delete (outside the bulk-delete form)
+document.addEventListener('DOMContentLoaded', function() {
+    // Hidden form for rename
+    var renameForm = document.createElement('form');
+    renameForm.method = 'POST';
+    renameForm.style.display = 'none';
+    var renameInput = document.createElement('input');
+    renameInput.type = 'hidden';
+    renameInput.name = 'name';
+    renameForm.appendChild(renameInput);
+    document.body.appendChild(renameForm);
+
+    // Hidden form for single-item delete
+    var deleteForm = document.createElement('form');
+    deleteForm.method = 'POST';
+    deleteForm.action = '/results/delete';
+    deleteForm.style.display = 'none';
+    var deleteInput = document.createElement('input');
+    deleteInput.type = 'hidden';
+    deleteInput.name = 'loot_ids';
+    deleteForm.appendChild(deleteInput);
+    document.body.appendChild(deleteForm);
+
+    // Inline rename
+    document.querySelectorAll('.loot-rename-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var cell = btn.closest('td[data-loot-id]');
+            if (!cell) return;
+            var lootId = cell.getAttribute('data-loot-id');
+            var inner = cell.querySelector('.loot-name-inner');
+            var display = cell.querySelector('.loot-name-display');
+            var currentName = display.textContent.trim();
+
+            var wrapper = document.createElement('div');
+            wrapper.className = 'loot-rename-form';
+
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.value = currentName;
+            input.className = 'form-input form-input-sm';
+
+            var saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'btn btn-success btn-sm';
+            saveBtn.textContent = 'Save';
+            saveBtn.addEventListener('click', function() {
+                if (input.value.trim()) {
+                    renameForm.action = '/results/rename/' + lootId;
+                    renameInput.value = input.value.trim();
+                    renameForm.submit();
+                }
+            });
+
+            var cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-secondary btn-sm';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', function() {
+                cell.innerHTML = '';
+                cell.appendChild(inner);
+            });
+
+            input.addEventListener('keydown', function(ev) {
+                if (ev.key === 'Enter') { ev.preventDefault(); saveBtn.click(); }
+                else if (ev.key === 'Escape') { cancelBtn.click(); }
+            });
+
+            wrapper.appendChild(input);
+            wrapper.appendChild(saveBtn);
+            wrapper.appendChild(cancelBtn);
+
+            cell.innerHTML = '';
+            cell.appendChild(wrapper);
+            input.focus();
+            input.select();
+        });
+    });
+
+    // Per-row delete
+    document.querySelectorAll('.loot-delete-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var lootId = btn.getAttribute('data-loot-id');
+            if (!confirm('Delete this result?')) return;
+            deleteInput.value = lootId;
+            deleteForm.submit();
+        });
+    });
 });

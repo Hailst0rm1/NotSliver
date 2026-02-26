@@ -411,6 +411,12 @@ def seed_default_scripts():
             "description": "Linux Privilege Escalation Awesome Scripts",
             "source_url": "https://github.com/carlospolop/PEASS-ng",
         },
+        {
+            "name": "pspy",
+            "local_path": str(SCRIPTS_DIR / "pspy"),
+            "description": "Monitor linux processes without root",
+            "source_url": "https://github.com/DominicBreuker/pspy",
+        },
     ]
 
     db = get_db()

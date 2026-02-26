@@ -128,6 +128,19 @@ def ansi_to_html(text):
     return Markup(result)
 
 
+def highlight_text(html_content, substring, css_class):
+    """Wrap occurrences of substring in a <span> with the given class.
+
+    Operates on already-escaped Markup content. The substring is escaped
+    before matching so it finds the text in the HTML-safe version.
+    """
+    if not html_content or not substring:
+        return html_content
+    safe_sub = str(escape(substring))
+    replacement = f'<span class="{escape(css_class)}">{safe_sub}</span>'
+    return Markup(str(html_content).replace(safe_sub, replacement))
+
+
 def _seed_yaml_config(app_cfg: dict) -> None:
     """Seed YAML-sourced config values into the database.
 
@@ -164,6 +177,7 @@ def create_app(config_dict: dict = None) -> Flask:
     app.jinja_env.filters["nanos_to_human"] = nanos_to_human
     app.jinja_env.filters["nanos_ts_ago"] = nanos_ts_ago
     app.jinja_env.filters["ansi_to_html"] = ansi_to_html
+    app.jinja_env.filters["highlight_text"] = highlight_text
 
     # Initialize database
     init_db(app.config.get("DATABASE_PATH", "data/notsliver.db"))

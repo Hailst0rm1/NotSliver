@@ -69,8 +69,35 @@
 </div>
 {% endif %}
 
+{# --- Parsed findings: callouts then segments then original --- #}
+{% if parse_result and parse_result.findings %}
+<div class="findings-callouts mt-2">
+    {% for finding in parse_result.findings %}
+    <div class="finding-callout finding-{{ finding.severity }}">
+        <span class="finding-severity-icon finding-icon-{{ finding.severity }}">
+            {% if finding.severity == 'high' %}!!{% elif finding.severity == 'medium' %}!{% else %}i{% endif %}
+        </span>
+        <div class="finding-body">
+            <strong>{{ finding.title }}</strong>
+            {% if finding.detail %}<span class="finding-detail">{{ finding.detail }}</span>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if parse_result and parse_result.segments %}
+{% for seg in parse_result.segments %}
+<div class="card mt-2 finding-segment finding-segment-{{ seg.severity }}">
+    <h3 class="card-title finding-segment-title finding-segment-title-{{ seg.severity }}">{{ seg.label }}</h3>
+    <div class="file-viewer finding-segment-content">{% for line_text, highlighted in seg.lines %}{% if not loop.first %}
+{% endif %}{% if highlighted is string and highlighted %}{{ line_text|ansi_to_html|highlight_text(highlighted, 'finding-hl finding-hl-' ~ seg.severity) }}{% else %}{{ line_text|ansi_to_html }}{% endif %}{% endfor %}</div>
+</div>
+{% endfor %}
+{% endif %}
+
 {% if op_logs %}
-<div class="card">
+<div class="card mt-2">
     <h3 class="card-title">Operation Log</h3>
     <div class="op-log-list">
         {% for log in op_logs %}

@@ -51,6 +51,13 @@ def _load_actions_grouped():
                     p["default"] = p["default"].replace("{scripts_dir}", scripts_dir)
                 if "{c2_ip}" in p["default"]:
                     p["default"] = p["default"].replace("{c2_ip}", c2_ip)
+            if isinstance(p.get("dynamic_default"), dict):
+                for k, v in p["dynamic_default"].items():
+                    if isinstance(v, str):
+                        if "{scripts_dir}" in v:
+                            p["dynamic_default"][k] = v.replace("{scripts_dir}", scripts_dir)
+                        if "{c2_ip}" in v:
+                            p["dynamic_default"][k] = v.replace("{c2_ip}", c2_ip)
         action["params_parsed"] = params_parsed
         platform = action["platform"]
         group = action["group_name"]
@@ -204,7 +211,15 @@ def run_operations():
 
 @bp.route("/<op_id>/cancel", methods=["POST"])
 def cancel_operation(op_id: str):
-    if task_manager.cancel_operation(op_id):
+    is_htmx = request.headers.get("HX-Request")
+    success = task_manager.cancel_operation(op_id)
+
+    if is_htmx:
+        # Return a small status snippet instead of a full page redirect
+        status = "cancelled" if success else "failed"
+        return render_template("operations/_status.html", op_id=op_id, status=status)
+
+    if success:
         flash("Operation cancelled", "success")
     else:
         flash("Could not cancel operation", "error")

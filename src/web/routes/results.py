@@ -1,13 +1,32 @@
-"""Results routes: loot browser, file viewer, download."""
+"""Results routes: loot browser, file viewer, download, delete, rename."""
 
 from pathlib import Path
 
-from flask import Blueprint, render_template, request, send_file, abort
+from flask import Blueprint, render_template, request, send_file, abort, redirect, url_for, flash
 
-from ...core.database import get_db
+from ...core.database import get_db, execute_write
 from ...core import sliver_client, task_manager
+from ...core.output_parser import parse_output, severity_counts_for
 
 bp = Blueprint("results", __name__)
+
+
+def _read_loot_text(item: dict) -> str | None:
+    """Read loot content as text for parsing. Returns None for binary/missing."""
+    if item.get("content"):
+        return item["content"]
+    fp = item.get("file_path", "")
+    if fp and Path(fp).exists():
+        try:
+            raw = Path(fp).read_bytes()
+            if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                return raw.decode("utf-16", errors="replace")
+            if raw[:3] == b"\xef\xbb\xbf":
+                return raw[3:].decode("utf-8", errors="replace")
+            return raw.decode("utf-8", errors="replace")
+        except Exception:
+            return None
+    return None
 
 
 @bp.route("/")
@@ -56,6 +75,35 @@ def index():
                 pass
             for item in still_missing:
                 item["hostname"] = hostname_map.get(item["session_id"], "")
+
+    # Resolve username: prefer Sliver cache, then DB fallback
+    needs_username = []
+    for item in loot_items:
+        cached = sliver_client.get_username_for_session(item["session_id"])
+        if cached:
+            item["username"] = cached
+        else:
+            needs_username.append(item)
+    if needs_username:
+        username_map = {}
+        try:
+            for row in db.execute("SELECT id, username FROM sessions WHERE username IS NOT NULL").fetchall():
+                username_map[row["id"]] = row["username"]
+            for row in db.execute("SELECT id, username FROM beacons WHERE username IS NOT NULL").fetchall():
+                username_map[row["id"]] = row["username"]
+        except Exception:
+            pass
+        for item in needs_username:
+            item["username"] = username_map.get(item["session_id"], "")
+
+    # Compute severity counts for items that have a parseable action_id
+    for item in loot_items:
+        action_id = item.get("action_id", "")
+        if not action_id:
+            item["severity_counts"] = None
+            continue
+        text = _read_loot_text(item)
+        item["severity_counts"] = severity_counts_for(text, action_id) if text else None
 
     sessions = [
         dict(r) for r in db.execute("SELECT DISTINCT session_id FROM loot").fetchall()
@@ -130,9 +178,16 @@ def detail(loot_id):
     if item.get("file_path"):
         is_html = Path(item["file_path"]).suffix.lower() in (".html", ".htm")
 
+    # Run output parser for structured findings
+    parse_result = None
+    action_id = item.get("action_id", "")
+    if action_id and file_content:
+        parse_result = parse_output(file_content, action_id)
+
     return render_template(
         "results/detail.html", item=item, file_content=file_content,
         op_logs=op_logs, hostname=hostname, is_html=is_html,
+        parse_result=parse_result,
     )
 
 
@@ -173,3 +228,69 @@ def download(loot_id):
         return send_file(item["file_path"], as_attachment=True, download_name=item["name"])
 
     abort(404)
+
+
+def _delete_loot_item(loot_id: int) -> bool:
+    """Delete a loot item from DB and remove its file from disk."""
+    db = get_db()
+    item = db.execute("SELECT * FROM loot WHERE id=?", (loot_id,)).fetchone()
+    if not item:
+        return False
+    item = dict(item)
+    # Remove file from disk
+    fp = item.get("file_path", "")
+    if fp:
+        p = Path(fp)
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    execute_write("DELETE FROM loot WHERE id=?", (loot_id,))
+    return True
+
+
+@bp.route("/delete", methods=["POST"])
+def delete_selected():
+    """Delete selected loot entries (bulk or all)."""
+    db = get_db()
+    delete_all = request.form.get("delete_all")
+
+    if delete_all:
+        items = db.execute("SELECT id FROM loot").fetchall()
+        count = 0
+        for row in items:
+            if _delete_loot_item(row["id"]):
+                count += 1
+        flash(f"Deleted {count} result(s)", "success")
+    else:
+        loot_ids = request.form.getlist("loot_ids")
+        count = 0
+        for lid in loot_ids:
+            try:
+                if _delete_loot_item(int(lid)):
+                    count += 1
+            except (ValueError, TypeError):
+                continue
+        if count:
+            flash(f"Deleted {count} result(s)", "success")
+
+    return redirect(url_for("results.index"))
+
+
+@bp.route("/rename/<int:loot_id>", methods=["POST"])
+def rename(loot_id):
+    """Rename a loot entry."""
+    db = get_db()
+    item = db.execute("SELECT * FROM loot WHERE id=?", (loot_id,)).fetchone()
+    if not item:
+        abort(404)
+
+    new_name = request.form.get("name", "").strip()
+    if not new_name:
+        flash("Name cannot be empty", "error")
+        return redirect(url_for("results.index"))
+
+    execute_write("UPDATE loot SET name=? WHERE id=?", (new_name, loot_id))
+    flash(f"Renamed to '{new_name}'", "success")
+    return redirect(url_for("results.index"))
