@@ -7,22 +7,12 @@ build/
 .eggs/
 *.egg
 
-# Runtime data
-data/*.db
-data/*.db-shm
-data/*.db-wal
-data/*sync-conflict*
+# Runtime data directories (created automatically at ~/.config/NotSliver/)
+data/
 loot/
-!loot/.gitkeep
-
-# User-provided scripts
-scripts/*.ps1
-scripts/*.exe
-!scripts/.gitkeep
-
-# Payloads
-payloads/*
-!payloads/.gitkeep
+payloads/
+scripts/
+extensions/
 
 # Sliver configs
 *.cfg

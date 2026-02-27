@@ -5,14 +5,15 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).parent.parent.parent
 
+# Default data root: ~/.config/NotSliver
+_DEFAULT_DATA_DIR = Path.home() / ".config" / "NotSliver"
+
 # Defaults — overridden by set_data_dir()
-DATA_DIR = BASE_DIR / "data"
-LOOT_DIR = BASE_DIR / "loot"
-PAYLOADS_DIR = BASE_DIR / "payloads"
-SCRIPTS_DIR = BASE_DIR / "scripts"
-
-
-EXTENSIONS_DIR = BASE_DIR / "extensions"
+DATA_DIR = _DEFAULT_DATA_DIR
+LOOT_DIR = _DEFAULT_DATA_DIR / "loot"
+PAYLOADS_DIR = _DEFAULT_DATA_DIR / "payloads"
+SCRIPTS_DIR = _DEFAULT_DATA_DIR / "scripts"
+EXTENSIONS_DIR = _DEFAULT_DATA_DIR / "extensions"
 
 
 def set_data_dir(data_dir: str | Path) -> None:

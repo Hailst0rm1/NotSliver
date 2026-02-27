@@ -77,6 +77,7 @@ def main():
     cfg.LOOT_DIR.mkdir(parents=True, exist_ok=True)
     cfg.PAYLOADS_DIR.mkdir(parents=True, exist_ok=True)
     cfg.SCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
+    cfg.EXTENSIONS_DIR.mkdir(parents=True, exist_ok=True)
 
     db_path = str(cfg.DATA_DIR / "notsliver.db")
 

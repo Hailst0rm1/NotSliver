@@ -1,11 +1,14 @@
 """Settings routes: configuration management."""
 
+from pathlib import Path
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from ...core.async_bridge import submit_async_wait
 from ...core import sliver_client
 from ...core.database import get_db, execute_write
 from ...core import config as app_config
+from ...core.config import set_data_dir as apply_data_dir, set_scripts_dir as apply_scripts_dir
 from ...core.config_file import save_key
 
 bp = Blueprint("settings", __name__)
@@ -111,7 +114,13 @@ def set_data_dir():
         (data_dir,),
     )
     save_key("data_dir", data_dir)
-    flash(f"Data directory set to: {data_dir} (restart required to take effect)", "success")
+
+    # Apply immediately so the display updates
+    root = Path(data_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    apply_data_dir(data_dir)
+
+    flash(f"Data directory set to: {data_dir} (restart recommended for full effect)", "success")
     return redirect(url_for("settings.index"))
 
 
@@ -150,5 +159,11 @@ def set_scripts_dir():
         (scripts_dir,),
     )
     save_key("scripts_dir", scripts_dir)
-    flash(f"Scripts directory set to: {scripts_dir} (restart required to take effect)", "success")
+
+    # Apply immediately so the display updates
+    root = Path(scripts_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    apply_scripts_dir(scripts_dir)
+
+    flash(f"Scripts directory set to: {scripts_dir}", "success")
     return redirect(url_for("settings.index"))
