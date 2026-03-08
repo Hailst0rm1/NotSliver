@@ -4,7 +4,7 @@
 {% block content %}
 <div class="flex-between mb-2">
     <h1 class="page-title" style="margin-bottom:0">Session Detail</h1>
-    <a href="/" class="btn btn-secondary">Back to Dashboard</a>
+    <a href="/dashboard" class="btn btn-secondary">Back to Dashboard</a>
 </div>
 
 {% if session %}
@@ -36,7 +36,7 @@
         <div class="detail-item">
             <span class="detail-key">Username:</span>
             <span class="detail-value">
-                {{ session.Username }}
+                {{ username_map.get(session.ID, session.Username) if session.Username in ('', '<err>') else session.Username }}
                 {{ priv_badge(priv_level) }}
             </span>
         </div>

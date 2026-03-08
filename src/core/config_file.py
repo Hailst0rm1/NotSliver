@@ -19,7 +19,7 @@ CONFIG_DIR = Path.home() / ".config" / "NotSliver"
 CONFIG_FILE = CONFIG_DIR / "config.yaml"
 
 # Top-level scalar keys we persist
-_PERSISTED_KEYS = {"sliver_config_path", "data_dir", "scripts_dir", "c2_ip"}
+_PERSISTED_KEYS = {"sliver_config_path", "data_dir", "scripts_dir", "enumeration_dir", "c2_ip"}
 
 # All allowed top-level keys (scalars + nested)
 _ALL_KEYS = _PERSISTED_KEYS | {"execution_settings"}

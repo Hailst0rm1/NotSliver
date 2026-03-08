@@ -1,0 +1,119 @@
+<div class="card mb-2">
+    <h3 class="card-title">Environment Variables</h3>
+    <form method="POST" action="/engagements/{{ engagement.id }}/variables/save">
+        <div class="var-grid">
+            {% for name in variable_names %}
+            <div class="form-group" style="margin-bottom:0.5rem">
+                <label class="form-label">{{ name }}</label>
+                <input type="text" name="var_{{ name }}" class="form-input"
+                       value="{{ variables.get(name, '') }}"
+                       {% if name == 'PASSWORD' or name == 'NT_HASH' or name == 'AES_KEY' %}
+                       autocomplete="off"
+                       {% endif %}
+                       placeholder="{{ name }}">
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Custom variables -->
+        {% for name, value in variables.items() if name not in variable_names %}
+        <div class="form-row" style="margin-bottom:0.5rem">
+            <div class="form-group" style="flex:1; margin-bottom:0">
+                <input type="text" name="custom_name[]" class="form-input" value="{{ name }}" placeholder="VAR_NAME">
+            </div>
+            <div class="form-group" style="flex:2; margin-bottom:0">
+                <input type="text" name="custom_value[]" class="form-input" value="{{ value }}" placeholder="value">
+            </div>
+        </div>
+        {% endfor %}
+        <div id="custom-vars-container"></div>
+        <div class="mt-1" style="display:flex; gap:0.5rem; align-items:center">
+            <button type="submit" class="btn btn-primary">Save Variables</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addCustomVar()">+ Add Variable</button>
+        </div>
+    </form>
+    <div class="mt-1">
+        <span class="form-hint">
+            Variables auto-sync to <code>{{ env_file_path }}</code> on save.
+            Source in your shell: <code>source {{ env_file_path }}</code>
+            &mdash; or add to your rc: <code>alias vars='source {{ env_file_path }}'</code>
+        </span>
+    </div>
+</div>
+
+<div class="card mb-2">
+    <div class="flex-between mb-1">
+        <h3 class="card-title" style="margin-bottom:0">Credential Sets</h3>
+    </div>
+
+    <div class="table-container mb-1">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Username</th>
+                    <th>Password</th>
+                    <th>NT Hash</th>
+                    <th>AES Key</th>
+                    <th>Target</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cred in credentials %}
+                <tr>
+                    <form method="POST" action="/engagements/{{ engagement.id }}/credentials/{{ cred.id }}/edit">
+                    <td><input type="text" name="set_name" class="form-input form-input-sm" value="{{ cred.set_name }}" required></td>
+                    <td><input type="text" name="username" class="form-input form-input-sm" value="{{ cred.username }}"></td>
+                    <td><input type="text" name="password" class="form-input form-input-sm" value="{{ cred.password }}" autocomplete="off"></td>
+                    <td><input type="text" name="nt_hash" class="form-input form-input-sm" value="{{ cred.nt_hash }}" autocomplete="off"></td>
+                    <td><input type="text" name="aes_key" class="form-input form-input-sm" value="{{ cred.aes_key }}" autocomplete="off"></td>
+                    <td><input type="text" name="target" class="form-input form-input-sm" value="{{ cred.target }}"></td>
+                    <td>
+                        <div class="btn-group">
+                            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                            </form>
+                            <form method="POST" action="/engagements/{{ engagement.id }}/credentials/{{ cred.id }}/load" style="display:inline">
+                                <button type="submit" class="btn btn-success btn-sm">Load</button>
+                            </form>
+                            <form method="POST" action="/engagements/{{ engagement.id }}/credentials/{{ cred.id }}/delete" style="display:inline"
+                                  onsubmit="return confirm('Delete this credential set?')">
+                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                <!-- Add new row -->
+                <tr>
+                    <form method="POST" action="/engagements/{{ engagement.id }}/credentials/add">
+                    <td><input type="text" name="set_name" class="form-input form-input-sm" placeholder="name" required></td>
+                    <td><input type="text" name="username" class="form-input form-input-sm" placeholder="username"></td>
+                    <td><input type="text" name="password" class="form-input form-input-sm" placeholder="password" autocomplete="off"></td>
+                    <td><input type="text" name="nt_hash" class="form-input form-input-sm" placeholder="NT hash" autocomplete="off"></td>
+                    <td><input type="text" name="aes_key" class="form-input form-input-sm" placeholder="AES key" autocomplete="off"></td>
+                    <td><input type="text" name="target" class="form-input form-input-sm" placeholder="target"></td>
+                    <td><button type="submit" class="btn btn-primary btn-sm">Add</button></td>
+                    </form>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function addCustomVar() {
+    var container = document.getElementById('custom-vars-container');
+    var row = document.createElement('div');
+    row.className = 'form-row';
+    row.style.marginBottom = '0.5rem';
+    row.innerHTML = '<div class="form-group" style="flex:1; margin-bottom:0">' +
+        '<input type="text" name="custom_name[]" class="form-input" placeholder="VAR_NAME">' +
+        '</div>' +
+        '<div class="form-group" style="flex:2; margin-bottom:0">' +
+        '<input type="text" name="custom_value[]" class="form-input" placeholder="value">' +
+        '</div>';
+    container.appendChild(row);
+    row.querySelector('input').focus();
+}
+</script>

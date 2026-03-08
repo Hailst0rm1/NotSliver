@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Callable, Coroutine, Optional
 
 from .async_bridge import submit_async
-from .database import get_db, execute_write
+from .database import get_db, execute_write, get_active_engagement_id
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +22,11 @@ _running_tasks: dict = {}
 
 def create_operation(op_type: str, session_id: Optional[str], parameters: dict) -> str:
     op_id = str(uuid.uuid4())
+    engagement_id = get_active_engagement_id()
     execute_write(
-        """INSERT INTO operations (id, type, session_id, status, parameters)
-           VALUES (?, ?, ?, 'pending', ?)""",
-        (op_id, op_type, session_id, json.dumps(parameters)),
+        """INSERT INTO operations (id, type, session_id, status, parameters, engagement_id)
+           VALUES (?, ?, ?, 'pending', ?, ?)""",
+        (op_id, op_type, session_id, json.dumps(parameters), engagement_id),
     )
     return op_id
 

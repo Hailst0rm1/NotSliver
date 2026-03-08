@@ -1,0 +1,125 @@
+<div class="card mb-2">
+    <h3 class="card-title">Add Hostname</h3>
+    <form method="POST" action="/engagements/{{ engagement.id }}/hostnames/add"
+          class="flex gap-1" style="align-items:flex-end; flex-wrap:wrap">
+        <div class="form-group" style="margin-bottom:0; flex:1; min-width:150px">
+            <label class="form-label">IP Address</label>
+            <input type="text" name="ip_address" class="form-input" placeholder="192.168.1.100" required>
+        </div>
+        <div class="form-group" style="margin-bottom:0; flex:1; min-width:150px">
+            <label class="form-label">Hostname</label>
+            <input type="text" name="hostname" class="form-input" placeholder="dc01.corp.local" required>
+        </div>
+        <div class="form-group" style="margin-bottom:0; flex:1; min-width:150px">
+            <label class="form-label">Info (optional)</label>
+            <input type="text" name="info" class="form-input" placeholder="Domain Controller">
+        </div>
+        <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+</div>
+
+<details class="card mb-2">
+    <summary class="card-title" style="cursor:pointer; margin-bottom:0">Import from hosts file</summary>
+    <form method="POST" action="/engagements/{{ engagement.id }}/hostnames/import" class="mt-1">
+        <div class="form-group">
+            <textarea name="hosts_text" class="form-textarea" rows="5"
+                      placeholder="192.168.1.100    dc01.corp.local corp.local&#10;192.168.1.101    web01.corp.local"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Import</button>
+    </form>
+</details>
+
+{% if hostnames %}
+<div class="card mb-2">
+    <div class="flex-between mb-1">
+        <h3 class="card-title" style="margin-bottom:0">
+            Hostnames ({{ hostnames|length }})
+            {% if etc_hosts_synced is not none %}
+            <span class="status-dot status-dot-{{ 'alive' if etc_hosts_synced else 'dead' }}"
+                  title="{{ '/etc/hosts is up to date' if etc_hosts_synced else '/etc/hosts is out of sync' }}"
+                  style="margin-left:0.5rem"></span>
+            <span class="text-muted" style="font-size:0.75rem; font-weight:normal">
+                {{ '/etc/hosts synced' if etc_hosts_synced else '/etc/hosts out of sync' }}
+            </span>
+            {% endif %}
+        </h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="sync-etc-hosts-btn"
+                onclick="openHostsSudoModal()">Sync to /etc/hosts</button>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>IP Address</th>
+                    <th>Hostname</th>
+                    <th>Source</th>
+                    <th>Info</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in hostnames %}
+                <tr>
+                    <td><code>{{ h.ip_address }}</code></td>
+                    <td><code>{{ h.hostname }}</code></td>
+                    <td><span class="badge badge-info">{{ h.source }}</span></td>
+                    <td>{{ h.info }}</td>
+                    <td>
+                        <form method="POST" action="/engagements/{{ engagement.id }}/hostnames/{{ h.id }}/delete"
+                              style="display:inline">
+                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<p class="placeholder">No hostnames yet. Add manually or run a CIDR scan to auto-discover.</p>
+{% endif %}
+
+<!-- Sudo password modal for /etc/hosts sync -->
+<div class="modal-overlay" id="hosts-sudo-modal" style="display:none">
+    <div class="modal">
+        <h3 class="modal-title">sudo password required</h3>
+        <p class="modal-text">Writing to /etc/hosts requires sudo. Enter your password:</p>
+        <form id="hosts-sync-form" method="POST"
+              action="/engagements/{{ engagement.id }}/hostnames/sync-etc-hosts">
+            <div class="form-group">
+                <input type="password" name="sudo_password" id="hosts-sudo-password" class="form-input"
+                       placeholder="Password" autocomplete="off" required>
+            </div>
+            <div style="display:flex; gap:0.5rem; justify-content:flex-end">
+                <button type="button" class="btn btn-secondary" onclick="closeHostsSudoModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Sync</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openHostsSudoModal() {
+    var modal = document.getElementById('hosts-sudo-modal');
+    var input = document.getElementById('hosts-sudo-password');
+    if (!modal || !input) return;
+    input.value = '';
+    modal.style.display = '';
+    setTimeout(function() { input.focus(); }, 50);
+}
+
+function closeHostsSudoModal() {
+    var modal = document.getElementById('hosts-sudo-modal');
+    if (modal) modal.style.display = 'none';
+    var input = document.getElementById('hosts-sudo-password');
+    if (input) input.value = '';
+}
+
+document.addEventListener('keydown', function(e) {
+    var modal = document.getElementById('hosts-sudo-modal');
+    if (modal && modal.style.display !== 'none') {
+        if (e.key === 'Escape') { closeHostsSudoModal(); }
+    }
+});
+</script>

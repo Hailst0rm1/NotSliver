@@ -4,7 +4,7 @@ from pathlib import Path
 
 from flask import Blueprint, render_template, request, send_file, abort, redirect, url_for, flash
 
-from ...core.database import get_db, execute_write
+from ...core.database import get_db, execute_write, get_all_engagements
 from ...core import sliver_client, task_manager
 from ...core.output_parser import parse_output, severity_counts_for
 
@@ -35,6 +35,8 @@ def index():
     filter_session = request.args.get("session_id", "")
     filter_type = request.args.get("loot_type", "")
     filter_op = request.args.get("operation_id", "")
+    filter_engagement = request.args.get("engagement_id", "")
+    filter_source = request.args.get("source", "")
 
     query = "SELECT * FROM loot WHERE 1=1"
     params = []
@@ -42,12 +44,18 @@ def index():
     if filter_session:
         query += " AND session_id = ?"
         params.append(filter_session)
+    if filter_source:
+        query += " AND source = ?"
+        params.append(filter_source)
     if filter_type:
         query += " AND loot_type = ?"
         params.append(filter_type)
     if filter_op:
         query += " AND operation_id = ?"
         params.append(filter_op)
+    if filter_engagement:
+        query += " AND engagement_id = ?"
+        params.append(filter_engagement)
 
     query += " ORDER BY collected_at DESC LIMIT 100"
     loot_items = [dict(r) for r in db.execute(query, params).fetchall()]
@@ -105,8 +113,16 @@ def index():
         text = _read_loot_text(item)
         item["severity_counts"] = severity_counts_for(text, action_id) if text else None
 
+    # Resolve engagement names
+    engagements = get_all_engagements()
+    engagement_map = {eng["id"]: eng["name"] for eng in engagements}
+    for item in loot_items:
+        item["engagement_name"] = engagement_map.get(item.get("engagement_id"), "")
+
     sessions = [
-        dict(r) for r in db.execute("SELECT DISTINCT session_id FROM loot").fetchall()
+        dict(r) for r in db.execute(
+            "SELECT DISTINCT session_id FROM loot WHERE session_id IS NOT NULL"
+        ).fetchall()
     ]
     loot_types = [
         dict(r) for r in db.execute("SELECT DISTINCT loot_type FROM loot").fetchall()
@@ -117,8 +133,11 @@ def index():
         loot_items=loot_items,
         sessions=sessions,
         loot_types=loot_types,
+        engagements=engagements,
         filter_session=filter_session,
         filter_type=filter_type,
+        filter_engagement=filter_engagement,
+        filter_source=filter_source,
     )
 
 
@@ -137,9 +156,13 @@ def detail(loot_id):
     item = dict(item)
     file_content = None
 
-    if item.get("content"):
+    # For autorecon enumeration loot the file_path is a directory — skip.
+    # PEAS enumeration loot has an actual file, so still read it.
+    if item.get("loot_type") == "enumeration" and item.get("file_path") and not Path(item["file_path"]).is_file():
+        pass
+    elif item.get("content"):
         file_content = item["content"]
-    elif item.get("file_path") and Path(item["file_path"]).exists():
+    elif item.get("file_path") and Path(item["file_path"]).is_file():
         try:
             raw = Path(item["file_path"]).read_bytes()
             if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -178,16 +201,32 @@ def detail(loot_id):
     if item.get("file_path"):
         is_html = Path(item["file_path"]).suffix.lower() in (".html", ".htm")
 
+    # ParsingPeas HTML report tab
+    has_report = bool(item.get("report_path") and Path(item["report_path"]).exists())
+    detail_tab = request.args.get("tab", "output")
+
     # Run output parser for structured findings
     parse_result = None
     action_id = item.get("action_id", "")
     if action_id and file_content:
         parse_result = parse_output(file_content, action_id)
 
+    # For enumeration loot, look up the scan record for file tree
+    enum_scan = None
+    if item.get("loot_type") == "enumeration":
+        scan_id = item.get("session_id", "")  # scan_id stored as session_id
+        if scan_id:
+            row = db.execute(
+                "SELECT * FROM enumeration_scans WHERE id = ?", (scan_id,)
+            ).fetchone()
+            if row:
+                enum_scan = dict(row)
+
     return render_template(
         "results/detail.html", item=item, file_content=file_content,
         op_logs=op_logs, hostname=hostname, is_html=is_html,
-        parse_result=parse_result,
+        parse_result=parse_result, enum_scan=enum_scan,
+        has_report=has_report, detail_tab=detail_tab,
     )
 
 
@@ -209,6 +248,36 @@ def raw(loot_id):
         return send_file(item["file_path"], as_attachment=False)
 
     abort(404)
+
+
+@bp.route("/report/<int:loot_id>")
+def report(loot_id):
+    """Serve the ParsingPeas HTML report inline (for iframe rendering)."""
+    db = get_db()
+    item = db.execute("SELECT report_path FROM loot WHERE id=?", (loot_id,)).fetchone()
+    if not item or not item["report_path"]:
+        abort(404)
+    report_path = Path(item["report_path"])
+    if report_path.exists():
+        return send_file(str(report_path), as_attachment=False)
+    abort(404)
+
+
+@bp.route("/report-asset/<int:loot_id>/<path:filename>")
+def report_asset(loot_id, filename):
+    """Serve companion files (JSON) for ParsingPeas HTML reports."""
+    db = get_db()
+    item = db.execute("SELECT report_path FROM loot WHERE id=?", (loot_id,)).fetchone()
+    if not item or not item["report_path"]:
+        abort(404)
+    report_dir = Path(item["report_path"]).parent.resolve()
+    asset_path = (report_dir / filename).resolve()
+    # Path traversal protection
+    if not str(asset_path).startswith(str(report_dir)):
+        abort(403)
+    if not asset_path.exists():
+        abort(404)
+    return send_file(str(asset_path), as_attachment=False)
 
 
 @bp.route("/download/<loot_id>")
@@ -294,3 +363,20 @@ def rename(loot_id):
     execute_write("UPDATE loot SET name=? WHERE id=?", (new_name, loot_id))
     flash(f"Renamed to '{new_name}'", "success")
     return redirect(url_for("results.index"))
+
+
+@bp.route("/<int:loot_id>/assign-engagement", methods=["POST"])
+def assign_engagement(loot_id):
+    """Assign or change engagement for a loot item."""
+    db = get_db()
+    item = db.execute("SELECT id FROM loot WHERE id=?", (loot_id,)).fetchone()
+    if not item:
+        abort(404)
+
+    engagement_id = request.form.get("engagement_id", "").strip() or None
+    execute_write(
+        "UPDATE loot SET engagement_id=? WHERE id=?",
+        (engagement_id, loot_id),
+    )
+    flash("Engagement updated", "success")
+    return redirect(url_for("results.detail", loot_id=loot_id))

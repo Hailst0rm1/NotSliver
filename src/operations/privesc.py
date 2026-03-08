@@ -14,7 +14,7 @@ from .armory import get_script_path
 
 
 async def run_privesc(op_id: str, session_id: str, params: dict):
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     # 1. systeminfo for wes-ng
@@ -106,6 +106,10 @@ async def run_privesc_check(session, op, mode: str):
                 size_bytes=len(output),
             )
             op.log(f"PrivescCheck output collected ({len(output)} bytes)")
+            display = output[:102400]
+            if len(output) > 102400:
+                display += f"\n\n[... truncated, {len(output):,} bytes total — see Results for full output]"
+            op.log(display, level="output")
         else:
             op.log("PrivescCheck produced no output", level="warn")
     except Exception as e:

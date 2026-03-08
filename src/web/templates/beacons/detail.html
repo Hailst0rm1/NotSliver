@@ -4,17 +4,18 @@
 {% block content %}
 <div class="flex-between mb-2">
     <h1 class="page-title" style="margin-bottom:0">Beacon Detail</h1>
-    <a href="/" class="btn btn-secondary">Back to Dashboard</a>
+    <a href="/dashboard" class="btn btn-secondary">Back to Dashboard</a>
 </div>
 
 {% if beacon %}
 <div class="card">
     <div class="detail-grid">
         <div class="detail-item">
+            {% set missed = beacon|beacon_is_missed %}
             <span class="detail-key">Status:</span>
             <span class="detail-value">
-                <span class="status-dot status-dot-{{ 'dead' if beacon.IsDead else 'alive' }}"></span>
-                {{ 'Dead' if beacon.IsDead else 'Alive' }}
+                <span class="status-dot status-dot-{{ 'dead' if (beacon.IsDead or missed) else 'alive' }}"></span>
+                {{ 'Dead' if beacon.IsDead else ('Missed' if missed else 'Alive') }}
             </span>
         </div>
         <div class="detail-item">
@@ -36,7 +37,7 @@
         <div class="detail-item">
             <span class="detail-key">Username:</span>
             <span class="detail-value">
-                {{ beacon.Username }}
+                {{ username_map.get(beacon.ID, beacon.Username) if beacon.Username in ('', '<err>') else beacon.Username }}
                 {{ priv_badge(priv_level) }}
             </span>
         </div>

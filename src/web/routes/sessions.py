@@ -61,15 +61,23 @@ def kill(session_id: str):
 @bp.route("/<session_id>/enrich", methods=["POST"])
 def enrich(session_id: str):
     try:
-        priv_level = submit_async_wait(
+        priv_level, whoami_output = submit_async_wait(
             sliver_client.detect_privilege_level(session_id, "session"), timeout=30
         )
-        # Upsert into sessions table
-        execute_write(
-            "INSERT INTO sessions (id, priv_level) VALUES (?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level",
-            (session_id, priv_level),
-        )
+        resolved_username = sliver_client.parse_username_from_whoami(whoami_output)
+        if resolved_username:
+            execute_write(
+                "INSERT INTO sessions (id, priv_level, username) VALUES (?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
+                "username = COALESCE(NULLIF(excluded.username, ''), sessions.username)",
+                (session_id, priv_level, resolved_username),
+            )
+        else:
+            execute_write(
+                "INSERT INTO sessions (id, priv_level) VALUES (?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level",
+                (session_id, priv_level),
+            )
         flash(f"Privilege level detected: {priv_level}", "success")
     except Exception as e:
         flash(f"Privilege detection failed: {e}", "error")

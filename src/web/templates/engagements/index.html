@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Engagements{% endblock %}
+{% block content %}
+<h1 class="page-title">Engagements</h1>
+
+<div class="card mb-2">
+    <h3 class="card-title">New Engagement</h3>
+    <form method="POST" action="/engagements/create" class="flex gap-1" style="align-items:flex-end">
+        <div class="form-group" style="margin-bottom:0; flex:1">
+            <label class="form-label">Name</label>
+            <input type="text" name="name" class="form-input" placeholder="e.g. Client-2026-Q1" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Create</button>
+    </form>
+</div>
+
+{% if engagements %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Created</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for eng in engagements %}
+            <tr>
+                <td><strong><a href="/engagements/{{ eng.id }}" class="table-link">{{ eng.name }}</a></strong></td>
+                <td>{{ eng.created_at }}</td>
+                <td>
+                    {% if eng.id == active_id %}
+                    <span class="badge badge-connected">Active</span>
+                    {% else %}
+                    <span class="badge badge-pending">Inactive</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="btn-group">
+                        {% if eng.id != active_id %}
+                        <form method="POST" action="/engagements/{{ eng.id }}/activate" style="display:inline">
+                            <button type="submit" class="btn btn-success btn-sm">Activate</button>
+                        </form>
+                        {% endif %}
+                        <a href="/engagements/{{ eng.id }}" class="btn btn-secondary btn-sm">Manage</a>
+                        <a href="/results?engagement_id={{ eng.id }}" class="btn btn-secondary btn-sm">Results</a>
+                        <form method="POST" action="/engagements/{{ eng.id }}/delete" style="display:inline"
+                              onsubmit="return confirm('Delete this engagement?')">
+                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="placeholder">No engagements yet. Create one to get started.</p>
+{% endif %}
+{% endblock %}

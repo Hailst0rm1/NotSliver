@@ -61,7 +61,7 @@ async def collect_interesting_files(op_id: str, session_id: str, params: dict):
     Matches the file patterns from escalator.sh collect_mode:
     shell histories, rc files, configs, documents, SSH keys, credentials.
     """
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     max_size = int(params.get("max_file_size_mb", 10)) * 1024 * 1024
@@ -132,7 +132,7 @@ async def _recursive_collect_linux(session, op, path: str, max_size: int, depth:
 
 async def collect_shadow(op_id: str, session_id: str, params: dict):
     """Try to read /etc/shadow (requires root)."""
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     try:
@@ -160,7 +160,7 @@ async def collect_tool_checks(op_id: str, session_id: str, params: dict):
 
     Matches escalator.sh tool discovery logic.
     """
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     output_lines = []

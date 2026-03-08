@@ -97,21 +97,6 @@
 </div>
 
 <div class="settings-section">
-    <h3>C2 IP Address</h3>
-    <div class="card">
-        <form method="POST" action="/settings/c2-ip">
-            <div class="form-group">
-                <label class="form-label">Default C2 / Operator IP</label>
-                <input type="text" name="c2_ip" class="form-input" value="{{ c2_ip }}"
-                       placeholder="192.168.1.100">
-                <span class="form-hint">Used as default IP in cradle commands (e.g. PrivescCheck). Applied to new operations immediately.</span>
-            </div>
-            <button type="submit" class="btn btn-primary">Save</button>
-        </form>
-    </div>
-</div>
-
-<div class="settings-section">
     <h3>Scripts Directory</h3>
     <div class="card mb-2">
         <div class="detail-grid">
@@ -129,6 +114,30 @@
                 <input type="text" name="scripts_dir" class="form-input" value="{{ scripts_dir }}"
                        placeholder="/path/to/scripts">
                 <span class="form-hint">Operations look for scripts by filename in this directory. Restart required after changing.</span>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </form>
+    </div>
+</div>
+
+<div class="settings-section">
+    <h3>Enumeration Output Directory</h3>
+    <div class="card mb-2">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-key">Current Path:</span>
+                <span class="detail-value"><code>{{ enumeration_dir }}</code></span>
+            </div>
+        </div>
+        <span class="form-hint">Root directory for enumeration scan output. Each engagement's OUTDIR defaults to <code>&lt;enumeration_dir&gt;/&lt;engagement-name&gt;</code>.</span>
+    </div>
+    <div class="card">
+        <form method="POST" action="/settings/enumeration-dir">
+            <div class="form-group">
+                <label class="form-label">Change Enumeration Directory</label>
+                <input type="text" name="enumeration_dir" class="form-input" value="{{ enumeration_dir }}"
+                       placeholder="/path/to/enumeration">
+                <span class="form-hint">Changing this updates the default for new engagements. Existing engagement OUTDIR values are not affected.</span>
             </div>
             <button type="submit" class="btn btn-primary">Save</button>
         </form>

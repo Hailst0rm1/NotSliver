@@ -23,6 +23,23 @@
                 {% endfor %}
             </select>
         </div>
+        <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Engagement</label>
+            <select name="engagement_id" class="form-select" style="width:auto">
+                <option value="">All</option>
+                {% for eng in engagements %}
+                <option value="{{ eng.id }}" {% if filter_engagement == eng.id %}selected{% endif %}>{{ eng.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Source</label>
+            <select name="source" class="form-select" style="width:auto">
+                <option value="">All</option>
+                <option value="local" {% if filter_source == 'local' %}selected{% endif %}>Local</option>
+                <option value="server" {% if filter_source == 'server' %}selected{% endif %}>Server</option>
+            </select>
+        </div>
         <button type="submit" class="btn btn-secondary">Filter</button>
     </form>
 </div>
@@ -50,6 +67,7 @@
                     <th>Session</th>
                     <th>Size</th>
                     <th>Collected</th>
+                    <th>Engagement</th>
                     <th>Actions</th>
                 </tr>
             </thead>
@@ -57,7 +75,7 @@
                 {% for item in loot_items %}
                 <tr>
                     <td class="td-checkbox"><input type="checkbox" name="loot_ids" value="{{ item.id }}" class="form-checkbox bulk-check loot-check"></td>
-                    <td><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span></td>
+                    <td><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span>{% if item.source == 'server' %} <span class="badge badge-server" title="From Sliver server">Server</span>{% endif %}</td>
                     <td data-loot-id="{{ item.id }}">
                         <div class="loot-name-inner">
                             <span class="loot-name-display">{{ item.name }}</span>
@@ -74,15 +92,16 @@
                         </span>
                         {% else %}-{% endif %}
                     </td>
-                    <td>{{ item.hostname or '' }}</td>
-                    <td>{{ item.username or '' }}</td>
-                    <td>{% if item.session_id %}<code>{{ item.session_id[:8] }}</code>{% else %}-{% endif %}</td>
+                    <td>{{ item.hostname or '-' }}</td>
+                    <td>{{ item.username or '-' }}</td>
+                    <td>{% if item.loot_type == 'enumeration' %}-{% elif item.session_id %}<code>{{ item.session_id[:8] }}</code>{% else %}-{% endif %}</td>
                     <td>{% if item.size_bytes %}{{ (item.size_bytes / 1024)|round(1) }} KB{% else %}-{% endif %}</td>
                     <td>{{ item.collected_at or '' }}</td>
+                    <td>{{ item.engagement_name or '-' }}</td>
                     <td>
                         <div class="btn-group">
                             <a href="/results/{{ item.id }}" class="btn btn-secondary btn-sm">View</a>
-                            {% if item.file_path %}
+                            {% if item.file_path and item.loot_type != 'enumeration' %}
                             <a href="/results/download/{{ item.id }}" class="btn btn-primary btn-sm">Download</a>
                             {% endif %}
                             <button type="button" class="btn btn-danger btn-sm loot-delete-btn" data-loot-id="{{ item.id }}" title="Delete">&#10005;</button>

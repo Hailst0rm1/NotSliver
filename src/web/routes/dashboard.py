@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from ...core.async_bridge import submit_async_wait, submit_async
 from ...core import sliver_client, task_manager
-from ...core.database import get_db, execute_write
+from ...core.database import get_db, execute_write, get_username_map
 
 logger = logging.getLogger(__name__)
 
@@ -95,15 +95,28 @@ async def _enrich_target(target_id, target_type, table):
     Skips migration if the target is already running in the migrate target process.
     """
     try:
-        priv_level = await sliver_client.detect_privilege_level(target_id, target_type)
+        priv_level, whoami_output = await sliver_client.detect_privilege_level(target_id, target_type)
         process_integrity, process_name = await sliver_client.get_process_info(target_id, target_type)
-        execute_write(
-            f"INSERT INTO {table} (id, priv_level, process_integrity, process_name) VALUES (?, ?, ?, ?) "
-            f"ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
-            f"process_integrity = excluded.process_integrity, process_name = excluded.process_name",
-            (target_id, priv_level, process_integrity, process_name),
-        )
-        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity='{process_integrity}', process={process_name}")
+
+        # Extract resolved username from whoami/sa-whoami output
+        resolved_username = sliver_client.parse_username_from_whoami(whoami_output)
+
+        if resolved_username:
+            execute_write(
+                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name, username) VALUES (?, ?, ?, ?, ?) "
+                f"ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
+                f"process_integrity = excluded.process_integrity, process_name = excluded.process_name, "
+                f"username = COALESCE(NULLIF(excluded.username, ''), {table}.username)",
+                (target_id, priv_level, process_integrity, process_name, resolved_username),
+            )
+        else:
+            execute_write(
+                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name) VALUES (?, ?, ?, ?) "
+                f"ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
+                f"process_integrity = excluded.process_integrity, process_name = excluded.process_name",
+                (target_id, priv_level, process_integrity, process_name),
+            )
+        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity='{process_integrity}', process={process_name}, resolved_user='{resolved_username}'")
 
         # Auto-migrate based on integrity level (sessions and beacons)
         if target_id not in _migration_attempted:
@@ -139,21 +152,44 @@ async def _enrich_target(target_id, target_type, table):
         _enrichment_pending.discard(target_id)
 
 
-def _trigger_auto_enrichment(sessions, beacons, priv_map):
+def _needs_enrichment(target_id, priv_map, process_map, username_map, username_from_proto):
+    """Check whether a target still needs enrichment.
+
+    Re-enrich if any of: priv_level missing, process info missing,
+    or username is '<err>' and we don't have a resolved one yet.
+    """
+    if target_id not in priv_map:
+        return True
+    pinfo = process_map.get(target_id, ("", ""))
+    if not pinfo[0] and not pinfo[1]:
+        return True
+    if username_from_proto in ("", "<err>") and target_id not in username_map:
+        return True
+    return False
+
+
+def _trigger_auto_enrichment(sessions, beacons, priv_map, process_map=None, username_map=None):
     """Fire off background privilege detection for un-enriched Windows targets."""
+    if process_map is None:
+        process_map = {}
+    if username_map is None:
+        username_map = {}
+
     for s in sessions:
-        if s.ID not in priv_map and s.ID not in _enrichment_pending:
+        if s.ID not in _enrichment_pending:
             if hasattr(s, "OS") and s.OS and s.OS.lower() == "windows":
                 if not getattr(s, "IsDead", False):
-                    _enrichment_pending.add(s.ID)
-                    submit_async(_enrich_target(s.ID, "session", "sessions"))
+                    if _needs_enrichment(s.ID, priv_map, process_map, username_map, getattr(s, "Username", "")):
+                        _enrichment_pending.add(s.ID)
+                        submit_async(_enrich_target(s.ID, "session", "sessions"))
 
     for b in beacons:
-        if b.ID not in priv_map and b.ID not in _enrichment_pending:
+        if b.ID not in _enrichment_pending:
             if hasattr(b, "OS") and b.OS and b.OS.lower() == "windows":
                 if not getattr(b, "IsDead", False):
-                    _enrichment_pending.add(b.ID)
-                    submit_async(_enrich_target(b.ID, "beacon", "beacons"))
+                    if _needs_enrichment(b.ID, priv_map, process_map, username_map, getattr(b, "Username", "")):
+                        _enrichment_pending.add(b.ID)
+                        submit_async(_enrich_target(b.ID, "beacon", "beacons"))
 
 
 def _enrich_ops(ops, sessions, beacons):
@@ -213,10 +249,11 @@ def index():
     recent_ops = _enrich_ops(recent_ops, sessions, beacons)
     priv_map = _get_priv_map()
     process_map = _get_process_map()
+    username_map = get_username_map()
 
     # Auto-enrich any Windows targets missing privilege info
     if connected:
-        _trigger_auto_enrichment(sessions, beacons, priv_map)
+        _trigger_auto_enrichment(sessions, beacons, priv_map, process_map, username_map)
 
     return render_template(
         "dashboard.html",
@@ -229,6 +266,7 @@ def index():
         recent_ops=recent_ops,
         priv_map=priv_map,
         process_map=process_map,
+        username_map=username_map,
     )
 
 

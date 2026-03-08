@@ -11,7 +11,8 @@
     <header class="header">
         <div class="nav-brand">NotSliver</div>
         <nav class="nav-links">
-            <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Dashboard</a>
+            <a href="/engagements" class="nav-link {% if '/engagements' in request.path %}active{% endif %}">Engagements</a>
+            <a href="/dashboard" class="nav-link {% if '/dashboard' in request.path %}active{% endif %}">Dashboard</a>
             <a href="/listeners" class="nav-link {% if '/listeners' in request.path %}active{% endif %}">Listeners</a>
             <a href="/profiles" class="nav-link {% if '/profiles' in request.path %}active{% endif %}">Profiles</a>
             <a href="/operations" class="nav-link {% if '/operations' in request.path %}active{% endif %}">Operations</a>
@@ -19,8 +20,33 @@
             <a href="/armory" class="nav-link {% if '/armory' in request.path %}active{% endif %}">Armory</a>
             <a href="/settings" class="nav-link {% if '/settings' in request.path %}active{% endif %}">Settings</a>
         </nav>
-        <div class="nav-status" hx-get="/api/status" hx-trigger="every 10s" hx-swap="innerHTML">
-            <span class="badge badge-disconnected">Checking...</span>
+        <div class="nav-right">
+            <div class="nav-engagement">
+                {% if active_engagement %}
+                <div class="engagement-dropdown">
+                    <button class="badge badge-engagement engagement-toggle" type="button">
+                        {{ active_engagement.name }}
+                        <span class="dropdown-caret">&#9662;</span>
+                    </button>
+                    <div class="engagement-dropdown-menu">
+                        {% for eng in all_engagements %}
+                        <form method="POST" action="/engagements/{{ eng.id }}/activate" class="engagement-dropdown-item-form">
+                            <input type="hidden" name="next" value="{{ request.url }}">
+                            <button type="submit" class="engagement-dropdown-item {% if eng.id == active_engagement.id %}active{% endif %}">
+                                {{ eng.name }}
+                            </button>
+                        </form>
+                        {% endfor %}
+                        <a href="/engagements" class="engagement-dropdown-item engagement-manage-link">Manage Engagements</a>
+                    </div>
+                </div>
+                {% else %}
+                <a href="/engagements" class="badge badge-engagement-none">No Engagement</a>
+                {% endif %}
+            </div>
+            <div class="nav-status" hx-get="/api/status" hx-trigger="every 10s" hx-swap="innerHTML">
+                <span class="badge badge-disconnected">Checking...</span>
+            </div>
         </div>
     </header>
 

@@ -4,15 +4,46 @@
 {% block content %}
 <h1 class="page-title">Implant Profiles</h1>
 
+{% if templates %}
+<div class="card mb-2">
+    <h3 class="card-title">Command Templates</h3>
+    <p class="text-muted mb-1" style="font-size:0.8rem">Pick a template, fill in C2 address and profile name, then click <strong>Use</strong> to populate the command.</p>
+    {% for t in templates %}
+    <div class="template-row">
+        <div class="template-header">
+            <span class="template-name">{{ t.name }}</span>
+            <form method="POST" action="{{ url_for('profiles.delete_template', name=t.name) }}" style="margin:0;display:inline">
+                <button type="submit" class="btn btn-danger btn-xs" onclick="return confirm('Delete this template?')" title="Delete template">&times;</button>
+            </form>
+        </div>
+        <div class="template-command-preview"><code>{{ t.command }}</code></div>
+        <div class="template-inputs">
+            <label class="tmpl-label">C2</label>
+            <input type="text" class="form-input form-input-sm tmpl-c2" placeholder="10.0.0.1:443" value="{{ c2_ip }}" data-command="{{ t.command }}">
+            <label class="tmpl-label">Name</label>
+            <input type="text" class="form-input form-input-sm tmpl-name" placeholder="my-beacon" value="{{ t.default_name or '' }}">
+            <button type="button" class="btn btn-primary btn-sm tmpl-use-btn">Use</button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
 <div class="card mb-2">
     <h3 class="card-title">Create Profile</h3>
-    <form method="POST" action="/profiles/create">
+    <form method="POST" action="/profiles/create" id="profile-create-form">
         <div class="cli-input-row">
             <span class="cli-prompt">sliver &gt;</span>
-            <input type="text" name="command" class="cli-input" required
+            <input type="text" name="command" id="profile-command-input" class="cli-input" required
                    placeholder="profiles new --mtls 192.168.1.10 --os windows --arch amd64 --format shellcode my-profile"
                    autocomplete="off" spellcheck="false">
             <button type="submit" class="btn btn-success btn-sm">Run</button>
+        </div>
+        <div style="margin-top:0.5rem;display:flex;gap:0.5rem;align-items:center">
+            <label style="font-size:0.8rem;color:var(--subtext0);white-space:nowrap">
+                <input type="checkbox" id="save-as-template-chk"> Save as template
+            </label>
+            <input type="text" id="save-template-name" class="form-input form-input-sm" placeholder="Template name" style="display:none;max-width:250px">
         </div>
     </form>
     <div class="cli-help">
@@ -99,4 +130,53 @@
 {% else %}
 <p class="placeholder">No implant profiles</p>
 {% endif %}
+
+<script>
+// Template "Use" buttons: fill in C2 and name, populate the CLI input
+document.querySelectorAll('.tmpl-use-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        var row = btn.closest('.template-row');
+        var c2 = row.querySelector('.tmpl-c2').value.trim();
+        var name = row.querySelector('.tmpl-name').value.trim();
+        var cmd = row.querySelector('.tmpl-c2').dataset.command;
+        if (!c2) { alert('Enter a C2 address'); return; }
+        if (!name) { alert('Enter a profile name'); return; }
+        var rendered = cmd.replace(/\{c2\}/g, c2).replace(/\{name\}/g, name);
+        document.getElementById('profile-command-input').value = rendered;
+        document.getElementById('profile-command-input').focus();
+    });
+});
+
+// "Save as template" checkbox toggle
+var chk = document.getElementById('save-as-template-chk');
+var nameInput = document.getElementById('save-template-name');
+if (chk && nameInput) {
+    chk.addEventListener('change', function() {
+        nameInput.style.display = chk.checked ? '' : 'none';
+        if (chk.checked) nameInput.focus();
+    });
+}
+
+// On form submit, if "save as template" is checked, also save the template
+var form = document.getElementById('profile-create-form');
+if (form) {
+    form.addEventListener('submit', function(e) {
+        if (chk && chk.checked) {
+            var tplName = nameInput.value.trim();
+            if (!tplName) {
+                e.preventDefault();
+                alert('Enter a template name');
+                nameInput.focus();
+                return;
+            }
+            var command = document.getElementById('profile-command-input').value.trim();
+            // Save template via fetch (fire-and-forget), then let the form submit normally
+            var fd = new FormData();
+            fd.append('template_name', tplName);
+            fd.append('template_command', command);
+            fetch('/profiles/templates/save', { method: 'POST', body: fd });
+        }
+    });
+}
+</script>
 {% endblock %}

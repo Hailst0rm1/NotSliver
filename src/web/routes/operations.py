@@ -8,7 +8,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from ...core.async_bridge import submit_async_wait
 from ...core import sliver_client, task_manager
 from ...core import config as app_config
-from ...core.database import get_db
+from ...core.database import get_db, get_active_engagement_id, get_engagement_variables
 from ...core.config_file import load_execution_settings, save_execution_settings
 from ...operations.action_runner import run_action_batch
 
@@ -32,11 +32,13 @@ def _load_actions_grouped():
     # Resolve dynamic defaults
     scripts_dir = str(app_config.SCRIPTS_DIR) + "/"
 
-    # Read C2 IP from config for cradle defaults
+    # Read C2 IP from active engagement's variables
     c2_ip = ""
     try:
-        c2_row = db.execute("SELECT value FROM config WHERE key='c2_ip'").fetchone()
-        c2_ip = c2_row["value"] if c2_row else ""
+        active_eid = get_active_engagement_id()
+        if active_eid:
+            eng_vars = get_engagement_variables(active_eid)
+            c2_ip = eng_vars.get("C2", "")
     except Exception:
         pass
 

@@ -15,7 +15,7 @@ import logging
 import os
 from pathlib import Path
 
-from .base import BaseOperation, save_loot_file
+from .base import BaseOperation, save_loot_file, execute_long
 from ..core import sliver_client
 from ..core.database import get_db
 from ..core.config import SCRIPTS_DIR
@@ -52,9 +52,6 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
         op.log("No actions selected", level="warn")
         return
 
-    # Check privilege level
-    priv_level = _get_priv_level(target_id)
-
     # Load action templates from DB
     db = get_db()
     for action_id in action_ids:
@@ -67,14 +64,6 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
             continue
 
         action = dict(row)
-
-        # Check admin requirement
-        if action["requires_admin"] and priv_level not in ("domain_admin", "local_admin"):
-            op.log(
-                f"Skipping '{action['name']}' (requires admin, current level: {priv_level or 'unknown'})",
-                level="warn",
-            )
-            continue
 
         action_params = param_values.get(action_id, {})
 
@@ -113,6 +102,7 @@ async def _run_python_module(op, target_id, target_type, action, action_params):
     # Build params dict to pass to the function
     func_params = dict(action_params)
     func_params["_action_id"] = action["id"]
+    func_params["_target_type"] = target_type
 
     # For python modules, we call them with (op_id, session_id, params)
     # Import from src.operations.<module_name>
@@ -162,12 +152,9 @@ def _fmt_cmd(exe, args):
 
 
 async def _execute_cmd(op, interact, target_type, exe, args):
-    """Execute a command and handle beacon futures."""
+    """Execute a command with hidden window (Windows) and handle beacon futures."""
     op.log(f"[*] execute -- {_fmt_cmd(exe, args)}")
-    result = await interact.execute(exe, args, output=True)
-    if target_type == "beacon" and asyncio.isfuture(result):
-        result = await asyncio.wait_for(result, timeout=300)
-    return result
+    return await execute_long(interact, exe, args or [], output=True, timeout=300)
 
 
 def _process_output(op, action, result):
@@ -186,6 +173,11 @@ def _process_output(op, action, result):
             size_bytes=len(stdout),
         )
         op.log(f"Output collected ({len(stdout)} bytes)")
+        # Log actual output for the inline output panel (cap at 100KB)
+        display_out = stdout[:102400]
+        if len(stdout) > 102400:
+            display_out += f"\n\n[... truncated, {len(stdout):,} bytes total — see Results for full output]"
+        op.log(display_out, level="output")
     else:
         op.log(f"No stdout output from {action['name']}", level="warn")
 

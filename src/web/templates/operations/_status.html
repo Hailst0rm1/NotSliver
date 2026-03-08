@@ -14,4 +14,16 @@
      hx-swap="innerHTML">
     <div class="text-muted">Waiting for logs...</div>
 </div>
+<details class="op-output-panel mt-1" open>
+    <summary class="op-output-toggle">
+        <span class="op-output-toggle-icon">&#9660;</span>
+        Command Output
+    </summary>
+    <div id="op-output-{{ op_id }}" class="op-output-content"
+         hx-get="/api/operations/{{ op_id }}/output"
+         hx-trigger="every 2s"
+         hx-swap="innerHTML">
+        <span class="text-muted">No output yet...</span>
+    </div>
+</details>
 {% endif %}

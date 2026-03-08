@@ -1,0 +1,7 @@
+{% if logs %}
+{% for log in logs %}
+<div class="op-output-entry">{{ log.message|ansi_to_html }}</div>
+{% endfor %}
+{% else %}
+<span class="text-muted">No output yet...</span>
+{% endif %}

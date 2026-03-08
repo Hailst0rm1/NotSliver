@@ -9,7 +9,7 @@ from flask_cors import CORS
 
 from ..core.async_bridge import start_async_loop, submit_async_wait
 from ..core import sliver_client
-from ..core.database import init_db
+from ..core.database import init_db, get_active_engagement, get_all_engagements, get_username_map
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,34 @@ def nanos_ts_ago(value):
     else:
         label = f"{int(delta // 86400)}d {int((delta % 86400) // 3600)}h"
     return f"in {label}" if future else f"{label} ago"
+
+
+def beacon_is_missed(beacon):
+    """Determine if a beacon has missed its check-in window.
+
+    A beacon is considered 'missed' (effectively dead) when the time since
+    its last check-in exceeds (Interval + Jitter) * 2.  The *2 multiplier
+    provides a grace period of one full interval+jitter cycle.
+
+    Interval and Jitter are in nanoseconds.  LastCheckin is a Unix timestamp
+    (seconds or nanoseconds, auto-detected).
+    """
+    try:
+        last_checkin = int(beacon.LastCheckin or 0)
+        interval_ns = int(beacon.Interval or 0)
+        jitter_ns = int(beacon.Jitter or 0)
+
+        if last_checkin <= 0 or interval_ns <= 0:
+            return False
+
+        # Auto-detect seconds vs nanoseconds for LastCheckin
+        ts_seconds = last_checkin // 1_000_000_000 if last_checkin > 1e12 else last_checkin
+        max_delay_seconds = (interval_ns + jitter_ns) / 1_000_000_000 * 2
+
+        elapsed = time.time() - ts_seconds
+        return elapsed > max_delay_seconds
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 # ANSI SGR code -> CSS class mapping (Catppuccin Mocha)
@@ -178,12 +206,22 @@ def create_app(config_dict: dict = None) -> Flask:
     app.jinja_env.filters["nanos_ts_ago"] = nanos_ts_ago
     app.jinja_env.filters["ansi_to_html"] = ansi_to_html
     app.jinja_env.filters["highlight_text"] = highlight_text
+    app.jinja_env.filters["beacon_is_missed"] = beacon_is_missed
 
     # Initialize database
     init_db(app.config.get("DATABASE_PATH", "data/notsliver.db"))
 
     # Seed YAML config values into DB (YAML is source of truth for these keys)
     _seed_yaml_config(app.config)
+
+    # Inject engagement context and username map into all templates
+    @app.context_processor
+    def inject_global_context():
+        return {
+            "active_engagement": get_active_engagement(),
+            "all_engagements": get_all_engagements(),
+            "username_map": get_username_map(),
+        }
 
     # Start async background loop
     start_async_loop()
@@ -199,8 +237,10 @@ def create_app(config_dict: dict = None) -> Flask:
     from .routes.armory import bp as armory_bp
     from .routes.settings import bp as settings_bp
     from .routes.api import bp as api_bp
+    from .routes.engagements import bp as engagements_bp
 
-    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(dashboard_bp, url_prefix="/dashboard")
+    app.register_blueprint(engagements_bp, url_prefix="/engagements")
     app.register_blueprint(sessions_bp, url_prefix="/sessions")
     app.register_blueprint(beacons_bp, url_prefix="/beacons")
     app.register_blueprint(listeners_bp, url_prefix="/listeners")
@@ -229,6 +269,19 @@ def create_app(config_dict: dict = None) -> Flask:
     except Exception as e:
         logger.warning(f"Failed to seed default scripts: {e}")
 
+    # Update ParsingPeas parser if newer version available
+    from ..operations.peas_updater import update_peas_parser
+    try:
+        update_peas_parser()
+    except Exception as e:
+        logger.warning(f"Failed to update ParsingPeas parser: {e}")
+
+    # Root URL redirects to engagements
+    @app.route("/")
+    def root_redirect():
+        from flask import redirect, url_for
+        return redirect(url_for("engagements.index"))
+
     # Auto-connect to Sliver if config path is set (CLI/env or last-used from DB)
     config_path = app.config.get("SLIVER_CONFIG_PATH")
     if not config_path:
@@ -242,6 +295,9 @@ def create_app(config_dict: dict = None) -> Flask:
             result = submit_async_wait(sliver_client.connect(config_path), timeout=10)
             if result:
                 logger.info(f"Auto-connected to Sliver server using {config_path}")
+                # Start background loot sync
+                from ..core.loot_sync import start_loot_sync
+                start_loot_sync()
             else:
                 logger.warning("Auto-connect to Sliver failed")
         except Exception as e:

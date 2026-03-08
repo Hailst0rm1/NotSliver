@@ -21,7 +21,7 @@
                 <td><code>{{ b.ID[:8] }}</code></td>
                 <td>{{ b.RemoteAddress }}</td>
                 <td>{{ b.Hostname }}</td>
-                <td>{{ b.Username }}</td>
+                <td>{{ username_map.get(b.ID, b.Username) if b.Username in ('', '<err>') else b.Username }}</td>
                 <td>{{ b.OS }}/{{ b.Arch }}</td>
                 <td>{{ b.Transport }}</td>
                 <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>

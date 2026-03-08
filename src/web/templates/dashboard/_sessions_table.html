@@ -1,6 +1,6 @@
 {% from "_macros.html" import priv_badge, integrity_badge %}
 {% if sessions %}
-<form method="POST" action="/kill-sessions" id="sessions-bulk-form">
+<form method="POST" action="/dashboard/kill-sessions" id="sessions-bulk-form">
     <div class="bulk-actions">
         <label class="bulk-select-label">
             <input type="checkbox" class="form-checkbox bulk-select-all" data-target="session-check">
@@ -37,7 +37,7 @@
                     <td><code>{{ s.ID[:8] }}</code></td>
                     <td>{{ s.RemoteAddress }}</td>
                     <td>{{ s.Hostname }}</td>
-                    <td>{{ s.Username }}</td>
+                    <td>{{ username_map.get(s.ID, s.Username) if s.Username in ('', '<err>') else s.Username }}</td>
                     <td>{{ s.OS }}/{{ s.Arch }}</td>
                     <td>{{ s.Transport }}</td>
                     {% set pinfo = process_map.get(s.ID, ('', '')) %}

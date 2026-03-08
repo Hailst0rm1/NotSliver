@@ -24,7 +24,7 @@
             <span class="detail-value"><span class="badge badge-user">Sliver Server</span></span>
         </div>
         {% endif %}
-        {% if item.session_id %}
+        {% if item.loot_type != 'enumeration' and item.session_id %}
         <div class="detail-item">
             <span class="detail-key">Session:</span>
             <span class="detail-value"><code>{{ item.session_id[:8] }}</code></span>
@@ -60,16 +60,82 @@
             <span class="detail-value">{{ item.description }}</span>
         </div>
         {% endif %}
+        {% if enum_scan %}
+        <div class="detail-item">
+            <span class="detail-key">Output Dir:</span>
+            <span class="detail-value"><code>{{ enum_scan.output_dir }}</code></span>
+        </div>
+        {% endif %}
+        <div class="detail-item">
+            <span class="detail-key">Engagement:</span>
+            <span class="detail-value">
+                <form method="POST" action="/results/{{ item.id }}/assign-engagement" style="display:inline-flex;align-items:center;gap:0.4rem">
+                    <select name="engagement_id" class="form-select" style="width:auto;display:inline-block">
+                        <option value="">-- None --</option>
+                        {% for eng in all_engagements %}
+                        <option value="{{ eng.id }}" {% if item.engagement_id == eng.id %}selected{% endif %}>{{ eng.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary btn-sm">Assign</button>
+                </form>
+            </span>
+        </div>
     </div>
 </div>
 
-{% if item.file_path or item.source == 'server' %}
+{% if item.loot_type != 'enumeration' and (item.file_path or item.source == 'server') %}
 <div class="mb-1">
     <a href="/results/download/{{ item.id }}" class="btn btn-primary">Download File</a>
 </div>
 {% endif %}
 
-{# --- Parsed findings: callouts then segments then original --- #}
+{# --- Enumeration: file tree browser --- #}
+{% if enum_scan %}
+<div class="card mt-2 file-browser-card">
+    <h3 class="card-title">Output Files</h3>
+    <div class="file-browser-container">
+        <div class="file-nav-column">
+            <div class="file-view-tabs">
+                <button type="button" class="file-view-tab active" id="fv-tab-scans-{{ enum_scan.id }}"
+                        onclick="switchFileView('{{ enum_scan.id }}', 'scans')">Scans</button>
+                <button type="button" class="file-view-tab" id="fv-tab-tree-{{ enum_scan.id }}"
+                        onclick="switchFileView('{{ enum_scan.id }}', 'tree')">Full Tree</button>
+            </div>
+            <div class="file-nav-panel" id="scans-view-{{ enum_scan.id }}"
+                 hx-get="/api/enumeration/{{ enum_scan.id }}/scans-view"
+                 hx-trigger="load"
+                 hx-swap="innerHTML">
+                <span class="text-muted">Loading...</span>
+            </div>
+            <div class="file-nav-panel" id="file-tree-{{ enum_scan.id }}"
+                 hx-get="/api/enumeration/{{ enum_scan.id }}/files"
+                 hx-trigger="load"
+                 hx-swap="innerHTML"
+                 style="display:none">
+                <span class="text-muted">Loading...</span>
+            </div>
+        </div>
+        <div class="file-viewer" id="file-viewer-{{ enum_scan.id }}" style="display:none"></div>
+    </div>
+</div>
+{% endif %}
+
+{# --- Tab navigation when ParsingPeas report is available --- #}
+{% if has_report %}
+<div class="tab-nav mt-2 mb-1">
+    <a href="?tab=output" class="tab-link {% if detail_tab != 'report' %}active{% endif %}">Output</a>
+    <a href="?tab=report" class="tab-link {% if detail_tab == 'report' %}active{% endif %}">HTML Report</a>
+</div>
+{% endif %}
+
+{% if detail_tab == 'report' and has_report %}
+{# --- ParsingPeas HTML Report tab --- #}
+<div class="card mt-1">
+    <iframe src="/results/report/{{ item.id }}" class="html-report-frame"></iframe>
+</div>
+{% else %}
+{# --- Output tab (default): parsed findings + raw content --- #}
+
 {% if parse_result and parse_result.findings %}
 <div class="findings-callouts mt-2">
     {% for finding in parse_result.findings %}
@@ -96,6 +162,20 @@
 {% endfor %}
 {% endif %}
 
+{% if is_html and item.file_path %}
+<div class="card mt-2">
+    <h3 class="card-title">HTML Report</h3>
+    <iframe src="/results/raw/{{ item.id }}" class="html-report-frame"></iframe>
+</div>
+{% elif file_content %}
+<div class="card mt-2">
+    <h3 class="card-title">Content</h3>
+    <div class="file-viewer">{{ file_content|ansi_to_html }}</div>
+</div>
+{% endif %}
+
+{% endif %}{# end output/report tab #}
+
 {% if op_logs %}
 <div class="card mt-2">
     <h3 class="card-title">Operation Log</h3>
@@ -108,18 +188,6 @@
         </div>
         {% endfor %}
     </div>
-</div>
-{% endif %}
-
-{% if is_html and item.file_path %}
-<div class="card mt-2">
-    <h3 class="card-title">HTML Report</h3>
-    <iframe src="/results/raw/{{ item.id }}" class="html-report-frame"></iframe>
-</div>
-{% elif file_content %}
-<div class="card mt-2">
-    <h3 class="card-title">Content</h3>
-    <div class="file-viewer">{{ file_content|ansi_to_html }}</div>
 </div>
 {% endif %}
 {% endblock %}

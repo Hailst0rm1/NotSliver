@@ -6,13 +6,13 @@ Bind Persistence: SSH key injection and admin user creation.
 3. Optionally enable OpenSSH service
 """
 
-from .base import BaseOperation, extract_download_data, execute_long
+from .base import BaseOperation, extract_download_data, execute_long, get_target_obj
 
 
 async def run_persistence(op_id: str, session_id: str, params: dict):
     """Dispatch to the correct persistence sub-operation based on action ID."""
     action_id = params.get("_action_id", "")
-    op = BaseOperation(op_id, session_id, action_id=action_id)
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=action_id)
     session = await op.get_session()
 
     if action_id.endswith("-ssh"):
@@ -46,7 +46,7 @@ async def run_persistence(op_id: str, session_id: str, params: dict):
 
     elif action_id.endswith("-elevate"):
         # win-persist-elevate
-        username = getattr(session._session, "Username", "")
+        username = getattr(get_target_obj(session), "Username", "")
         if not username:
             op.log("Could not determine session username", level="error")
             return

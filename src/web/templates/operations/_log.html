@@ -1,9 +1,11 @@
 {% for log in logs %}
+{% if log.level != 'output' %}
 <div class="log-entry">
     <span class="log-time">{{ log.timestamp }}</span>
     <span class="log-level log-level-{{ log.level }}">{{ log.level|upper }}</span>
     <span class="log-msg">{{ log.message|ansi_to_html }}</span>
 </div>
+{% endif %}
 {% endfor %}
 {% if operation and operation.status in ('completed', 'failed', 'cancelled') %}
 <div class="log-final">

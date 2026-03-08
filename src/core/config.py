@@ -14,23 +14,31 @@ LOOT_DIR = _DEFAULT_DATA_DIR / "loot"
 PAYLOADS_DIR = _DEFAULT_DATA_DIR / "payloads"
 SCRIPTS_DIR = _DEFAULT_DATA_DIR / "scripts"
 EXTENSIONS_DIR = _DEFAULT_DATA_DIR / "extensions"
+ENUMERATION_DIR = _DEFAULT_DATA_DIR / "enumeration"
 
 
 def set_data_dir(data_dir: str | Path) -> None:
     """Reconfigure all data paths to use the given root directory."""
-    global DATA_DIR, LOOT_DIR, PAYLOADS_DIR, SCRIPTS_DIR, EXTENSIONS_DIR
+    global DATA_DIR, LOOT_DIR, PAYLOADS_DIR, SCRIPTS_DIR, EXTENSIONS_DIR, ENUMERATION_DIR
     root = Path(data_dir).resolve()
     DATA_DIR = root
     LOOT_DIR = root / "loot"
     PAYLOADS_DIR = root / "payloads"
     SCRIPTS_DIR = root / "scripts"
     EXTENSIONS_DIR = root / "extensions"
+    ENUMERATION_DIR = root / "enumeration"
 
 
 def set_scripts_dir(scripts_dir: str | Path) -> None:
     """Override the scripts directory independently of data dir."""
     global SCRIPTS_DIR
     SCRIPTS_DIR = Path(scripts_dir).resolve()
+
+
+def set_enumeration_dir(enumeration_dir: str | Path) -> None:
+    """Override the enumeration output directory independently of data dir."""
+    global ENUMERATION_DIR
+    ENUMERATION_DIR = Path(enumeration_dir).resolve()
 
 
 class AppConfig:

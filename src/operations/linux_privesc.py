@@ -7,8 +7,9 @@ via python_module command type.
 
 from pathlib import Path
 
-from .base import BaseOperation, save_loot_file, upload_overwrite, execute_long
+from .base import BaseOperation, save_loot_file, upload_overwrite, execute_long, generate_peas_report
 from .armory import get_script_path
+from ..core.database import get_db, execute_write
 
 
 def _is_checked(val) -> bool:
@@ -30,7 +31,7 @@ async def run_linpeas(op_id: str, session_id: str, params: dict):
         all_checks: If checked, adds -a (thorough) flag
         password: If set (and all_checks is on), adds -P <password>
     """
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     filepath = params.get("filepath", "").strip()
@@ -87,6 +88,24 @@ async def run_linpeas(op_id: str, session_id: str, params: dict):
                 size_bytes=len(stdout),
             )
             op.log(f"LinPEAS output collected ({len(stdout)} bytes)")
+            display = stdout[:102400]
+            if len(stdout) > 102400:
+                display += f"\n\n[... truncated, {len(stdout):,} bytes total — see Results for full output]"
+            op.log(display, level="output")
+
+            # Generate HTML report via ParsingPeas
+            db = get_db()
+            row = db.execute(
+                "SELECT id FROM loot WHERE operation_id=? AND name='LinPEAS Results' ORDER BY id DESC LIMIT 1",
+                (op.op_id,),
+            ).fetchone()
+            if row:
+                loot_id = row["id"]
+                output_dir = str(Path(local_file).parent)
+                report_path = generate_peas_report(stdout, output_dir, loot_id)
+                if report_path:
+                    execute_write("UPDATE loot SET report_path=? WHERE id=?", (report_path, loot_id))
+                    op.log("ParsingPeas HTML report generated")
         else:
             op.log("LinPEAS produced no stdout output", level="warn")
 
@@ -114,7 +133,7 @@ async def run_pspy(op_id: str, session_id: str, params: dict):
         filepath: Path to pspy binary on the operator machine
         duration: How long to run each mode in seconds (default: 30)
     """
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     filepath = params.get("filepath", "").strip()
@@ -186,6 +205,10 @@ async def run_pspy(op_id: str, session_id: str, params: dict):
             size_bytes=len(combined),
         )
         op.log(f"pspy output collected ({len(combined)} bytes total)")
+        display = combined[:102400]
+        if len(combined) > 102400:
+            display += f"\n\n[... truncated, {len(combined):,} bytes total — see Results for full output]"
+        op.log(display, level="output")
     else:
         op.log("pspy produced no output", level="warn")
 

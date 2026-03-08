@@ -1,0 +1,317 @@
+<div class="card mb-2">
+    <h3 class="card-title">Launch Scan</h3>
+    <form id="enum-form" method="POST" action="/engagements/{{ engagement.id }}/enumeration/start">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Scan Type</label>
+                <select name="scan_type" id="enum-scan-type" class="form-select">
+                    <option value="cidr" {% if last_scan_params.get('scan_type') == 'cidr' or not last_scan_params %}selected{% endif %}>CIDR Discovery (-c)</option>
+                    <option value="target" {% if last_scan_params.get('scan_type') == 'target' %}selected{% endif %}>Target Scan (-t)</option>
+                </select>
+            </div>
+            <div class="form-group" style="flex:2">
+                <label class="form-label">Targets</label>
+                <input type="text" name="targets" id="enum-targets" class="form-input" required
+                       placeholder="192.168.1.0/24"
+                       data-cidr="{{ last_scan_params.get('targets', '') if last_scan_params.get('scan_type') == 'cidr' else variables.get('CIDR', '') }}"
+                       data-target="{{ last_scan_params.get('targets', '') if last_scan_params.get('scan_type') == 'target' else (variables.get('TARGETS', '') or variables.get('TARGET', '')) }}"
+                       value="{{ last_scan_params.get('targets', variables.get('CIDR', '')) }}">
+                <span class="form-hint">CIDR range for discovery, or comma-separated IPs/hostnames for target scan</span>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Output Directory</label>
+                <input type="text" name="output_dir" class="form-input"
+                       value="{{ last_scan_params.get('output_dir', variables.get('OUTDIR', '')) }}" placeholder="Defaults to enumeration dir setting">
+            </div>
+        </div>
+
+        <details class="mb-1">
+            <summary style="cursor:pointer; color:var(--subtext0); font-size:0.9rem">
+                Credentials & Options
+            </summary>
+            <div class="form-row mt-1">
+                <div class="form-group">
+                    <label class="form-label">Domain (-d)</label>
+                    <input type="text" name="domain" class="form-input"
+                           value="{{ last_scan_params.get('domain', variables.get('DOMAIN', '')) }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Username (-u)</label>
+                    <input type="text" name="username" class="form-input"
+                           value="{{ last_scan_params.get('username', variables.get('USER', '')) }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password (-p)</label>
+                    <input type="text" name="password" class="form-input"
+                           value="{{ last_scan_params.get('password', variables.get('PASSWORD', '')) }}">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">NT Hash (-H)</label>
+                    <input type="text" name="nt_hash" class="form-input"
+                           value="{{ last_scan_params.get('nt_hash', variables.get('NT_HASH', '')) }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tags (--tags)</label>
+                    <input type="text" name="tags" class="form-input" placeholder="e.g. default or auth+smb"
+                           value="{{ last_scan_params.get('tags', '') }}">
+                    <span class="form-hint">Separate tags with + to group, groups with ,</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Extra Args</label>
+                    <input type="text" name="extra_args" class="form-input" placeholder="e.g. --nmap-append=-Pn"
+                           value="{{ last_scan_params.get('extra_args', '') }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-checkbox-label">
+                    <input type="checkbox" name="unprivileged" class="form-checkbox"
+                           {% if last_scan_params.get('unprivileged') %}checked{% endif %}>
+                    Unprivileged mode (-PE) &mdash; add ICMP echo to nmap (for Ligolo tunnels)
+                </label>
+            </div>
+        </details>
+
+        <input type="hidden" name="sudo_password" id="enum-sudo-pw-hidden" value="">
+        <button type="submit" class="btn btn-primary" id="enum-start-btn">Start Scan</button>
+    </form>
+</div>
+
+<!-- Sudo password modal for enumeration -->
+<div class="modal-overlay" id="enum-sudo-modal" style="display:none">
+    <div class="modal">
+        <h3 class="modal-title">sudo password required</h3>
+        <p class="modal-text">autorecon-wrapped requires sudo. Enter your password:</p>
+        <div class="form-group">
+            <input type="password" id="enum-sudo-password" class="form-input"
+                   placeholder="Password" autocomplete="off">
+        </div>
+        <div id="enum-sudo-error" class="notification notification-error" style="display:none; margin-bottom:0.5rem"></div>
+        <div style="display:flex; gap:0.5rem; justify-content:flex-end">
+            <button type="button" class="btn btn-secondary" onclick="closeEnumSudoModal()">Cancel</button>
+            <button type="button" class="btn btn-primary" id="enum-sudo-submit-btn" onclick="submitEnumWithPassword()">Start Scan</button>
+        </div>
+    </div>
+</div>
+
+{% if scans %}
+{# Show only the most recent scan with full details #}
+{% set scan = scans[0] %}
+<div class="card mb-2">
+    <div class="flex-between mb-1">
+        <h3 class="card-title" style="margin-bottom:0">
+            {{ scan.scan_type|upper }} Scan
+            <span class="badge badge-{{ scan.op_status }}">{{ scan.op_status }}</span>
+        </h3>
+        <div class="btn-group">
+            <span class="text-muted" style="font-size:0.85rem; align-self:center">{{ scan.created_at }}</span>
+            {% if scan.op_status == 'running' %}
+            <form method="POST" action="/engagements/{{ engagement.id }}/enumeration/{{ scan.id }}/stop" style="display:inline">
+                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Stop this scan?')">Stop</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Real-time log -->
+    <div class="enum-log-container mb-1">
+        <div class="flex-between mb-1">
+            <strong style="font-size:0.85rem; color:var(--subtext0)">Output Log</strong>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLog('{{ scan.id }}')">Toggle</button>
+        </div>
+        <div class="op-log-list" id="enum-log-{{ scan.id }}"
+             {% if scan.op_status == 'running' %}
+             hx-get="/api/enumeration/{{ scan.id }}/log"
+             hx-trigger="load, every 2s"
+             hx-swap="innerHTML"
+             {% else %}
+             hx-get="/api/enumeration/{{ scan.id }}/log"
+             hx-trigger="load"
+             hx-swap="innerHTML"
+             {% endif %}
+             style="max-height:300px">
+        </div>
+    </div>
+
+    <!-- File Browser -->
+    <div class="file-browser-card">
+        <div class="flex-between mb-1">
+            <strong style="font-size:0.85rem; color:var(--subtext0)">Output Files</strong>
+            <span class="text-muted" style="font-size:0.8rem">{{ scan.output_dir }}</span>
+        </div>
+        <div class="file-browser-container">
+            <div class="file-nav-column">
+                <div class="file-view-tabs">
+                    <button type="button" class="file-view-tab active" id="fv-tab-scans-{{ scan.id }}"
+                            onclick="switchFileView('{{ scan.id }}', 'scans')">Scans</button>
+                    <button type="button" class="file-view-tab" id="fv-tab-tree-{{ scan.id }}"
+                            onclick="switchFileView('{{ scan.id }}', 'tree')">Full Tree</button>
+                </div>
+                <div class="file-nav-panel" id="scans-view-{{ scan.id }}"
+                     hx-get="/api/enumeration/{{ scan.id }}/scans-view"
+                     hx-trigger="load{% if scan.op_status == 'running' %}, every 5s{% endif %}"
+                     hx-swap="innerHTML">
+                    <span class="text-muted">Loading...</span>
+                </div>
+                <div class="file-nav-panel" id="file-tree-{{ scan.id }}"
+                     hx-get="/api/enumeration/{{ scan.id }}/files"
+                     hx-trigger="load{% if scan.op_status == 'running' %}, every 5s{% endif %}"
+                     hx-swap="innerHTML"
+                     style="display:none">
+                    <span class="text-muted">Loading...</span>
+                </div>
+            </div>
+            <div class="file-viewer" id="file-viewer-{{ scan.id }}" style="display:none"></div>
+        </div>
+    </div>
+</div>
+
+{# Show older scans in a compact list #}
+{% if scans|length > 1 %}
+<div class="card mb-2">
+    <h3 class="card-title">Previous Scans</h3>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Targets</th>
+                    <th>Status</th>
+                    <th>Started</th>
+                    <th>Output</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for scan in scans[1:] %}
+                <tr>
+                    <td><span class="badge badge-info">{{ scan.scan_type|upper }}</span></td>
+                    <td><code>{{ scan.parsed_params.get('targets', '') }}</code></td>
+                    <td><span class="badge badge-{{ scan.op_status }}">{{ scan.op_status }}</span></td>
+                    <td class="text-muted" style="font-size:0.85rem">{{ scan.created_at }}</td>
+                    <td>
+                        {% if scan.output_dir %}
+                        <code style="font-size:0.8rem">{{ scan.output_dir }}</code>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% else %}
+<p class="placeholder">No scans yet. Configure and launch one above.</p>
+{% endif %}
+
+<script>
+function toggleLog(scanId) {
+    var el = document.getElementById('enum-log-' + scanId);
+    if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
+}
+
+// Auto-scroll log containers to bottom after HTMX swaps
+document.body.addEventListener('htmx:afterSwap', function(evt) {
+    var target = evt.detail.target;
+    if (target && target.classList.contains('op-log-list')) {
+        target.scrollTop = target.scrollHeight;
+    }
+});
+
+// Intercept form submit — always require sudo password
+document.getElementById('enum-form').addEventListener('submit', function(e) {
+    var form = this;
+    if (!form.querySelector('[name="targets"]').value.trim()) {
+        e.preventDefault();
+        return;
+    }
+
+    // If password already set from modal, let form submit
+    if (document.getElementById('enum-sudo-pw-hidden').value) {
+        return;
+    }
+
+    // Show sudo password modal
+    e.preventDefault();
+    openEnumSudoModal();
+});
+
+function openEnumSudoModal() {
+    var modal = document.getElementById('enum-sudo-modal');
+    var input = document.getElementById('enum-sudo-password');
+    var errDiv = document.getElementById('enum-sudo-error');
+    errDiv.style.display = 'none';
+    input.value = '';
+    modal.style.display = '';
+    setTimeout(function() { input.focus(); }, 50);
+}
+
+function closeEnumSudoModal() {
+    document.getElementById('enum-sudo-modal').style.display = 'none';
+    document.getElementById('enum-sudo-password').value = '';
+    document.getElementById('enum-sudo-pw-hidden').value = '';
+}
+
+function submitEnumWithPassword() {
+    var input = document.getElementById('enum-sudo-password');
+    var pw = input.value;
+    if (!pw) { input.focus(); return; }
+
+    // Set the hidden field, close modal (without clearing hidden), and submit
+    document.getElementById('enum-sudo-pw-hidden').value = pw;
+    document.getElementById('enum-sudo-modal').style.display = 'none';
+    document.getElementById('enum-form').submit();
+}
+
+// Enter key submits, Escape closes
+document.addEventListener('keydown', function(e) {
+    var modal = document.getElementById('enum-sudo-modal');
+    if (modal && modal.style.display !== 'none') {
+        if (e.key === 'Enter') { e.preventDefault(); submitEnumWithPassword(); }
+        if (e.key === 'Escape') { closeEnumSudoModal(); }
+    }
+});
+
+function showEnumNotification(type, message) {
+    var container = document.getElementById('notifications');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'notifications';
+        container.className = 'notifications';
+        document.querySelector('.main-content').prepend(container);
+    }
+    var notif = document.createElement('div');
+    notif.className = 'notification notification-' + type + ' show';
+    notif.textContent = message;
+    container.appendChild(notif);
+    setTimeout(function() {
+        notif.classList.remove('show');
+        setTimeout(function() { notif.remove(); }, 300);
+    }, 5000);
+}
+
+// Prefill targets based on scan type
+(function() {
+    var scanType = document.getElementById('enum-scan-type');
+    var targets = document.getElementById('enum-targets');
+    if (!scanType || !targets) return;
+
+    function updateTargets() {
+        var cidrVal = targets.getAttribute('data-cidr') || '';
+        var targetVal = targets.getAttribute('data-target') || '';
+        if (scanType.value === 'cidr') {
+            targets.value = cidrVal;
+            targets.placeholder = '192.168.1.0/24';
+        } else {
+            targets.value = targetVal;
+            targets.placeholder = '192.168.1.100,192.168.1.101';
+        }
+    }
+
+    scanType.addEventListener('change', updateTargets);
+})();
+</script>

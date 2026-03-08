@@ -74,6 +74,12 @@ CREATE TABLE IF NOT EXISTS listeners (
     is_active   BOOLEAN DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS engagements (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS operations (
     id              TEXT PRIMARY KEY,
     type            TEXT NOT NULL,
@@ -83,7 +89,8 @@ CREATE TABLE IF NOT EXISTS operations (
     started_at      TIMESTAMP,
     completed_at    TIMESTAMP,
     error_message   TEXT,
-    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    engagement_id   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS operation_logs (
@@ -98,8 +105,8 @@ CREATE TABLE IF NOT EXISTS operation_logs (
 
 CREATE TABLE IF NOT EXISTS loot (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    operation_id    TEXT NOT NULL,
-    session_id      TEXT NOT NULL,
+    operation_id    TEXT,
+    session_id      TEXT,
     action_id       TEXT,
     loot_type       TEXT NOT NULL,
     name            TEXT NOT NULL,
@@ -110,7 +117,8 @@ CREATE TABLE IF NOT EXISTS loot (
     size_bytes      INTEGER,
     hostname        TEXT,
     collected_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (operation_id) REFERENCES operations(id)
+    engagement_id   TEXT,
+    report_path     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS action_templates (
@@ -152,7 +160,64 @@ CREATE TABLE IF NOT EXISTS server_loot_seen (
     first_seen  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS engagement_variables (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    engagement_id   TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    value           TEXT NOT NULL DEFAULT '',
+    updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(engagement_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS engagement_credentials (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    engagement_id   TEXT NOT NULL,
+    set_name        TEXT NOT NULL,
+    username        TEXT NOT NULL DEFAULT '',
+    password        TEXT NOT NULL DEFAULT '',
+    nt_hash         TEXT NOT NULL DEFAULT '',
+    aes_key         TEXT NOT NULL DEFAULT '',
+    target          TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(engagement_id, set_name)
+);
+
+CREATE TABLE IF NOT EXISTS engagement_hostnames (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    engagement_id   TEXT NOT NULL,
+    ip_address      TEXT NOT NULL,
+    hostname        TEXT NOT NULL,
+    source          TEXT NOT NULL DEFAULT 'manual',
+    info            TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(engagement_id, ip_address, hostname)
+);
+
+CREATE TABLE IF NOT EXISTS enumeration_scans (
+    id              TEXT PRIMARY KEY,
+    engagement_id   TEXT NOT NULL,
+    operation_id    TEXT NOT NULL,
+    scan_type       TEXT NOT NULL,
+    output_dir      TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'pending',
+    parameters      TEXT,
+    pid             INTEGER,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS starred_files (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id         TEXT NOT NULL,
+    file_path       TEXT NOT NULL,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(scan_id, file_path)
+);
+
 CREATE INDEX IF NOT EXISTS idx_operations_session ON operations(session_id);
+CREATE INDEX IF NOT EXISTS idx_engagement_variables_eid ON engagement_variables(engagement_id);
+CREATE INDEX IF NOT EXISTS idx_engagement_credentials_eid ON engagement_credentials(engagement_id);
+CREATE INDEX IF NOT EXISTS idx_engagement_hostnames_eid ON engagement_hostnames(engagement_id);
+CREATE INDEX IF NOT EXISTS idx_enumeration_scans_eid ON enumeration_scans(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_operations_status ON operations(status);
 CREATE INDEX IF NOT EXISTS idx_operations_type ON operations(type);
 CREATE INDEX IF NOT EXISTS idx_loot_session ON loot(session_id);
@@ -188,6 +253,11 @@ def _run_migrations() -> None:
         ("beacons", "process_integrity", "ALTER TABLE beacons ADD COLUMN process_integrity TEXT"),
         ("sessions", "process_name", "ALTER TABLE sessions ADD COLUMN process_name TEXT"),
         ("beacons", "process_name", "ALTER TABLE beacons ADD COLUMN process_name TEXT"),
+        ("operations", "engagement_id", "ALTER TABLE operations ADD COLUMN engagement_id TEXT"),
+        ("loot", "engagement_id", "ALTER TABLE loot ADD COLUMN engagement_id TEXT"),
+        ("loot", "report_path", "ALTER TABLE loot ADD COLUMN report_path TEXT"),
+        ("loot", "source", "ALTER TABLE loot ADD COLUMN source TEXT NOT NULL DEFAULT 'local'"),
+        ("loot", "server_loot_id", "ALTER TABLE loot ADD COLUMN server_loot_id TEXT"),
     ]
     for table, column, sql in migrations:
         try:
@@ -234,6 +304,64 @@ def _run_migrations() -> None:
     except Exception as e:
         logger.debug(f"Migration skipped (scripts table rebuild): {e}")
 
+    # Migrate loot table: drop FK constraint and NOT NULL on operation_id/session_id
+    # so that server-synced loot (which has no operation) can be inserted.
+    try:
+        fk_info = _db.execute("PRAGMA foreign_key_list(loot)").fetchall()
+        if fk_info:
+            _db.execute("PRAGMA foreign_keys=OFF")
+            _db.executescript("""
+                CREATE TABLE IF NOT EXISTS loot_new (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    operation_id    TEXT,
+                    session_id      TEXT,
+                    action_id       TEXT,
+                    loot_type       TEXT NOT NULL,
+                    name            TEXT NOT NULL,
+                    description     TEXT,
+                    file_path       TEXT,
+                    content         TEXT,
+                    remote_path     TEXT,
+                    size_bytes      INTEGER,
+                    hostname        TEXT,
+                    collected_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    engagement_id   TEXT,
+                    report_path     TEXT,
+                    source          TEXT NOT NULL DEFAULT 'local',
+                    server_loot_id  TEXT
+                );
+                INSERT OR IGNORE INTO loot_new
+                    SELECT id, operation_id, session_id, action_id, loot_type, name,
+                           description, file_path, content, remote_path, size_bytes,
+                           hostname, collected_at, engagement_id, report_path,
+                           COALESCE(source, 'local'), server_loot_id
+                    FROM loot;
+                DROP TABLE loot;
+                ALTER TABLE loot_new RENAME TO loot;
+            """)
+            _db.execute("PRAGMA foreign_keys=ON")
+            _db.commit()
+            logger.info("Migration: rebuilt loot table (removed FK constraint, nullable operation_id/session_id)")
+    except Exception as e:
+        logger.debug(f"Migration skipped (loot table rebuild): {e}")
+        # Re-enable FK in case of failure
+        try:
+            _db.execute("PRAGMA foreign_keys=ON")
+        except Exception:
+            pass
+
+    # Ensure indexes exist on migrated databases
+    for idx_sql in (
+        "CREATE INDEX IF NOT EXISTS idx_operations_engagement ON operations(engagement_id)",
+        "CREATE INDEX IF NOT EXISTS idx_loot_engagement ON loot(engagement_id)",
+        "CREATE INDEX IF NOT EXISTS idx_loot_server_loot_id ON loot(server_loot_id)",
+    ):
+        try:
+            _db.execute(idx_sql)
+            _db.commit()
+        except Exception:
+            pass
+
 
 def get_db() -> sqlite3.Connection:
     if _db is None:
@@ -247,8 +375,98 @@ def execute_write(query: str, params: tuple = ()) -> None:
         _db.commit()
 
 
+def execute_write_returning(query: str, params: tuple = ()) -> int:
+    """Execute an INSERT and return the lastrowid."""
+    with _lock:
+        cursor = _db.execute(query, params)
+        _db.commit()
+        return cursor.lastrowid
+
+
 def execute_write_many(queries: list[tuple[str, tuple]]) -> None:
     with _lock:
         for query, params in queries:
             _db.execute(query, params)
         _db.commit()
+
+
+# --- Engagement helpers ---
+
+def get_active_engagement_id() -> str | None:
+    """Read the active engagement ID from the config table."""
+    try:
+        row = _db.execute("SELECT value FROM config WHERE key='active_engagement_id'").fetchone()
+        return row["value"] if row else None
+    except Exception:
+        return None
+
+
+def set_active_engagement(engagement_id: str | None) -> None:
+    """Set or clear the active engagement."""
+    if engagement_id:
+        execute_write(
+            "INSERT OR REPLACE INTO config (key, value) VALUES ('active_engagement_id', ?)",
+            (engagement_id,),
+        )
+    else:
+        execute_write("DELETE FROM config WHERE key='active_engagement_id'")
+
+
+def get_engagement(engagement_id: str) -> dict | None:
+    """Fetch a single engagement by ID."""
+    row = _db.execute("SELECT * FROM engagements WHERE id = ?", (engagement_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_all_engagements() -> list[dict]:
+    """Fetch all engagements ordered by creation date (newest first)."""
+    rows = _db.execute("SELECT * FROM engagements ORDER BY created_at DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_active_engagement() -> dict | None:
+    """Return the full engagement dict for the active engagement, or None."""
+    eid = get_active_engagement_id()
+    if not eid:
+        return None
+    return get_engagement(eid)
+
+
+def get_engagement_variables(engagement_id: str) -> dict:
+    """Return {name: value} dict for an engagement's variables."""
+    rows = _db.execute(
+        "SELECT name, value FROM engagement_variables WHERE engagement_id = ?",
+        (engagement_id,),
+    ).fetchall()
+    return {row["name"]: row["value"] for row in rows}
+
+
+def get_username_map() -> dict:
+    """Load resolved usernames from DB for sessions and beacons.
+
+    Returns {target_id: username} for targets where enrichment resolved
+    the username (used as fallback when Sliver reports '<err>').
+    """
+    username_map = {}
+    try:
+        db = get_db()
+        for row in db.execute(
+            "SELECT id, username FROM sessions WHERE username IS NOT NULL AND username != '' AND username != '<err>'"
+        ).fetchall():
+            username_map[row["id"]] = row["username"]
+        for row in db.execute(
+            "SELECT id, username FROM beacons WHERE username IS NOT NULL AND username != '' AND username != '<err>'"
+        ).fetchall():
+            username_map[row["id"]] = row["username"]
+    except Exception:
+        pass
+    return username_map
+
+
+def set_engagement_variable(engagement_id: str, name: str, value: str) -> None:
+    """Set a single engagement variable."""
+    execute_write(
+        "INSERT OR REPLACE INTO engagement_variables (engagement_id, name, value, updated_at) "
+        "VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+        (engagement_id, name, value),
+    )

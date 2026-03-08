@@ -64,15 +64,23 @@ def kill(beacon_id: str):
 @bp.route("/<beacon_id>/enrich", methods=["POST"])
 def enrich(beacon_id: str):
     try:
-        priv_level = submit_async_wait(
+        priv_level, whoami_output = submit_async_wait(
             sliver_client.detect_privilege_level(beacon_id, "beacon"), timeout=120
         )
-        # Upsert into beacons table
-        execute_write(
-            "INSERT INTO beacons (id, priv_level) VALUES (?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level",
-            (beacon_id, priv_level),
-        )
+        resolved_username = sliver_client.parse_username_from_whoami(whoami_output)
+        if resolved_username:
+            execute_write(
+                "INSERT INTO beacons (id, priv_level, username) VALUES (?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
+                "username = COALESCE(NULLIF(excluded.username, ''), beacons.username)",
+                (beacon_id, priv_level, resolved_username),
+            )
+        else:
+            execute_write(
+                "INSERT INTO beacons (id, priv_level) VALUES (?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level",
+                (beacon_id, priv_level),
+            )
         flash(f"Privilege level detected: {priv_level}", "success")
     except Exception as e:
         flash(f"Privilege detection failed: {e}", "error")

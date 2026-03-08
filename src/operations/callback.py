@@ -27,7 +27,7 @@ async def deploy_ligolo(op_id: str, session_id: str, params: dict):
         process_args: Arguments for the sacrificial process
         ppid: Parent PID or process name to spoof (for sideload)
     """
-    op = BaseOperation(op_id, session_id, action_id=params.get("_action_id"))
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=params.get("_action_id"))
     session = await op.get_session()
 
     exec_method = params.get("exec_method", "sideload")

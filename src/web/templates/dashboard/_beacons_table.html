@@ -1,6 +1,6 @@
 {% from "_macros.html" import priv_badge, integrity_badge %}
 {% if beacons %}
-<form method="POST" action="/kill-beacons" id="beacons-bulk-form">
+<form method="POST" action="/dashboard/kill-beacons" id="beacons-bulk-form">
     <div class="bulk-actions">
         <label class="bulk-select-label">
             <input type="checkbox" class="form-checkbox bulk-select-all" data-target="beacon-check">
@@ -34,12 +34,13 @@
                 {% for b in beacons %}
                 <tr>
                     <td class="td-checkbox"><input type="checkbox" name="beacon_ids" value="{{ b.ID }}" class="form-checkbox bulk-check beacon-check"></td>
-                    <td><span class="status-dot status-dot-{{ 'dead' if b.IsDead else 'alive' }}"></span></td>
+                    {% set missed = b|beacon_is_missed %}
+                    <td><span class="status-dot status-dot-{{ 'dead' if (b.IsDead or missed) else 'alive' }}"></span></td>
                     <td><a href="/beacons/{{ b.ID }}" class="table-link">{{ b.Name }}</a></td>
                     <td><code>{{ b.ID[:8] }}</code></td>
                     <td>{{ b.RemoteAddress }}</td>
                     <td>{{ b.Hostname }}</td>
-                    <td>{{ b.Username }}</td>
+                    <td>{{ username_map.get(b.ID, b.Username) if b.Username in ('', '<err>') else b.Username }}</td>
                     <td>{{ b.OS }}/{{ b.Arch }}</td>
                     <td>{{ b.Transport }}</td>
                     <td>{{ b.Interval|nanos_to_human }} / {{ b.Jitter|nanos_to_human }}</td>

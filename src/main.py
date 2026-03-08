@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .core.async_bridge import start_async_loop, submit_async_wait, stop_async_loop
 from .core import sliver_client
-from .core.config import AppConfig, set_data_dir, set_scripts_dir
+from .core.config import AppConfig, set_data_dir, set_scripts_dir, set_enumeration_dir
 from .core import config as cfg
 from .core.config_file import load_config as load_yaml_config
 from .web.app import create_app
@@ -72,12 +72,21 @@ def main():
         if stored_scripts:
             set_scripts_dir(stored_scripts)
 
+    # Override enumeration directory: YAML > DB > default (follows data_dir)
+    if yaml_cfg.get("enumeration_dir"):
+        set_enumeration_dir(yaml_cfg["enumeration_dir"])
+    else:
+        stored_enum = _read_stored_config(actual_db, "enumeration_dir")
+        if stored_enum:
+            set_enumeration_dir(stored_enum)
+
     # Create all required directories
     cfg.DATA_DIR.mkdir(parents=True, exist_ok=True)
     cfg.LOOT_DIR.mkdir(parents=True, exist_ok=True)
     cfg.PAYLOADS_DIR.mkdir(parents=True, exist_ok=True)
     cfg.SCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
     cfg.EXTENSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    cfg.ENUMERATION_DIR.mkdir(parents=True, exist_ok=True)
 
     db_path = str(cfg.DATA_DIR / "notsliver.db")
 
@@ -94,7 +103,7 @@ def main():
     app = create_app(app_config)
 
     try:
-        app.run(host=args.host, port=args.port, debug=args.debug, use_reloader=False)
+        app.run(host=args.host, port=args.port, debug=args.debug, use_reloader=False, threaded=True)
     except KeyboardInterrupt:
         print("\nShutting down NotSliver...")
     finally:

@@ -86,7 +86,7 @@
                 <option value="">-- Select Session --</option>
                 {% if sessions %}
                     {% for s in sessions %}
-                    <option value="{{ s.ID }}">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ s.Username }})</option>
+                    <option value="{{ s.ID }}">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ username_map.get(s.ID, s.Username) if s.Username in ('', '<err>') else s.Username }})</option>
                     {% endfor %}
                 {% else %}
                     <option value="" disabled>No active sessions</option>

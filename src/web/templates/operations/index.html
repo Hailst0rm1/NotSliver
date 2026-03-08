@@ -23,14 +23,14 @@
                 {% if sessions %}
                 <optgroup label="Sessions">
                     {% for s in sessions %}
-                    <option value="{{ s.ID }}" data-type="session">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ s.Username }})</option>
+                    <option value="{{ s.ID }}" data-type="session">[S] {{ s.Name }} — {{ s.ID[:8] }} ({{ s.Hostname }} / {{ username_map.get(s.ID, s.Username) if s.Username in ('', '<err>') else s.Username }})</option>
                     {% endfor %}
                 </optgroup>
                 {% endif %}
                 {% if beacons %}
                 <optgroup label="Beacons">
                     {% for b in beacons %}
-                    <option value="{{ b.ID }}" data-type="beacon">[B] {{ b.Name }} — {{ b.ID[:8] }} ({{ b.Hostname }} / {{ b.Username }})</option>
+                    <option value="{{ b.ID }}" data-type="beacon">[B] {{ b.Name }} — {{ b.ID[:8] }} ({{ b.Hostname }} / {{ username_map.get(b.ID, b.Username) if b.Username in ('', '<err>') else b.Username }})</option>
                     {% endfor %}
                 </optgroup>
                 {% endif %}
@@ -38,6 +38,19 @@
             <button type="submit" class="btn btn-primary">Run Selected Actions</button>
         </div>
         <input type="hidden" name="target_type" id="target-type" value="session">
+    </div>
+
+    <!-- Action Queue (managed by JS, hidden when empty) -->
+    <div id="action-queue-panel" class="card mb-2" style="display:none">
+        <h3 class="card-title">Action Queue</h3>
+        <div id="action-queue-list" class="action-queue-list">
+        </div>
+        <div id="action-queue-hidden-inputs">
+        </div>
+        <div class="action-queue-footer">
+            <span id="action-queue-count" class="text-muted" style="font-size:0.8rem;"></span>
+            <button type="button" id="action-queue-clear" class="btn btn-secondary btn-sm">Clear All</button>
+        </div>
     </div>
 
     <!-- Execution Settings (collapsible) -->
@@ -107,7 +120,7 @@
     {% macro render_action(action) %}
     <div class="action-item">
         <label class="form-checkbox-label" style="margin-bottom:0; align-items:flex-start;">
-            <input type="checkbox" name="action_ids" value="{{ action.id }}" class="form-checkbox">
+            <input type="checkbox" name="action_pick" value="{{ action.id }}" class="form-checkbox action-pick-cb" data-action-name="{{ action.name }}">
         </label>
         <div class="action-item-info">
             <div class="action-item-name">

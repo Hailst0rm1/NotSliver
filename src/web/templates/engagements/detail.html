@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ engagement.name }}{% endblock %}
+{% block content %}
+<div class="flex-between mb-2">
+    <h1 class="page-title" style="margin-bottom:0">{{ engagement.name }}</h1>
+</div>
+
+<div class="tab-nav mb-2">
+    <a href="?tab=variables" class="tab-link {% if tab == 'variables' %}active{% endif %}">Variables</a>
+    <a href="?tab=hostnames" class="tab-link {% if tab == 'hostnames' %}active{% endif %}">Hostnames{% if hostnames %} ({{ hostnames|length }}){% endif %}</a>
+    <a href="?tab=enumeration" class="tab-link {% if tab == 'enumeration' %}active{% endif %}">Enumeration</a>
+</div>
+
+{% if tab == 'variables' %}
+{% include "engagements/_variables_tab.html" %}
+{% elif tab == 'hostnames' %}
+{% include "engagements/_hostnames_tab.html" %}
+{% elif tab == 'enumeration' %}
+{% include "engagements/_enumeration_tab.html" %}
+{% endif %}
+{% endblock %}

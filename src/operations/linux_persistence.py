@@ -20,7 +20,7 @@ from .base import BaseOperation, save_loot_file, extract_download_data, execute_
 async def run_linux_persistence(op_id: str, session_id: str, params: dict):
     """Dispatch to the correct Linux persistence sub-operation based on action ID."""
     action_id = params.get("_action_id", "")
-    op = BaseOperation(op_id, session_id, action_id=action_id)
+    op = BaseOperation(op_id, session_id, target_type=params.get("_target_type", "session"), action_id=action_id)
     session = await op.get_session()
 
     if action_id == "linux-persist-ssh":
