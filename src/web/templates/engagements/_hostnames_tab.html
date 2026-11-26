@@ -30,6 +30,7 @@
 </details>
 
 {% if hostnames %}
+<form method="POST" action="/engagements/{{ engagement.id }}/hostnames/bulk-delete" id="hostnames-bulk-form">
 <div class="card mb-2">
     <div class="flex-between mb-1">
         <h3 class="card-title" style="margin-bottom:0">
@@ -43,13 +44,23 @@
             </span>
             {% endif %}
         </h3>
-        <button type="button" class="btn btn-secondary btn-sm" id="sync-etc-hosts-btn"
-                onclick="openHostsSudoModal()">Sync to /etc/hosts</button>
+        <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="sync-etc-hosts-btn"
+                    onclick="openHostsSudoModal()">Sync to /etc/hosts</button>
+        </div>
+    </div>
+    <div class="bulk-actions">
+        <label class="bulk-select-label">
+            <input type="checkbox" class="form-checkbox" id="hostnames-select-all"> All
+        </label>
+        <button type="submit" class="btn btn-danger btn-sm" id="hostnames-delete-selected" disabled>Delete Selected</button>
+        <button type="submit" name="delete_all" value="1" class="btn btn-danger btn-sm" onclick="return confirm('Delete ALL hostnames?')">Delete All</button>
     </div>
     <div class="table-container">
         <table>
             <thead>
                 <tr>
+                    <th class="th-checkbox"></th>
                     <th>IP Address</th>
                     <th>Hostname</th>
                     <th>Source</th>
@@ -60,15 +71,19 @@
             <tbody>
                 {% for h in hostnames %}
                 <tr>
-                    <td><code>{{ h.ip_address }}</code></td>
-                    <td><code>{{ h.hostname }}</code></td>
+                    <td class="td-checkbox"><input type="checkbox" name="host_ids" value="{{ h.id }}" class="form-checkbox hostname-check"></td>
+                    <form method="POST" action="/engagements/{{ engagement.id }}/hostnames/{{ h.id }}/edit">
+                    <td><input type="text" name="ip_address" class="form-input form-input-sm" value="{{ h.ip_address }}" required></td>
+                    <td><input type="text" name="hostname" class="form-input form-input-sm" value="{{ h.hostname }}" required></td>
                     <td><span class="badge badge-info">{{ h.source }}</span></td>
-                    <td>{{ h.info }}</td>
+                    <td><input type="text" name="info" class="form-input form-input-sm" value="{{ h.info }}"></td>
                     <td>
-                        <form method="POST" action="/engagements/{{ engagement.id }}/hostnames/{{ h.id }}/delete"
-                              style="display:inline">
-                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                        </form>
+                        <div class="btn-group">
+                            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                            </form>
+                            <button type="button" class="btn btn-danger btn-sm"
+                                    onclick="if(confirm('Delete this hostname?')){var f=document.createElement('form');f.method='POST';f.action='/engagements/{{ engagement.id }}/hostnames/{{ h.id }}/delete';document.body.appendChild(f);f.submit();}">Delete</button>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}
@@ -76,6 +91,7 @@
         </table>
     </div>
 </div>
+</form>
 {% else %}
 <p class="placeholder">No hostnames yet. Add manually or run a CIDR scan to auto-discover.</p>
 {% endif %}
@@ -122,4 +138,36 @@ document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') { closeHostsSudoModal(); }
     }
 });
+
+// Bulk select for hostnames
+(function() {
+    var selectAll = document.getElementById('hostnames-select-all');
+    var deleteBtn = document.getElementById('hostnames-delete-selected');
+    var form = document.getElementById('hostnames-bulk-form');
+    if (!selectAll || !deleteBtn || !form) return;
+
+    function updateBtn() {
+        var checked = form.querySelectorAll('.hostname-check:checked');
+        deleteBtn.disabled = checked.length === 0;
+    }
+
+    selectAll.addEventListener('change', function() {
+        form.querySelectorAll('.hostname-check').forEach(function(cb) { cb.checked = selectAll.checked; });
+        updateBtn();
+    });
+
+    form.addEventListener('change', function(e) {
+        if (e.target.classList.contains('hostname-check')) {
+            var boxes = form.querySelectorAll('.hostname-check');
+            selectAll.checked = Array.prototype.every.call(boxes, function(cb) { return cb.checked; });
+            updateBtn();
+        }
+    });
+
+    deleteBtn.addEventListener('click', function(e) {
+        var checked = form.querySelectorAll('.hostname-check:checked');
+        if (checked.length === 0) { e.preventDefault(); return; }
+        if (!confirm('Delete ' + checked.length + ' hostname(s)?')) { e.preventDefault(); }
+    });
+})();
 </script>

@@ -1,0 +1,14 @@
+<div id="op-status-bar-{{ op_id }}" class="op-status op-status-{{ status }}"
+     {% if status == 'running' %}
+     hx-get="/api/operations/{{ op_id }}/status-bar"
+     hx-trigger="every 3s"
+     hx-swap="outerHTML"
+     {% endif %}>
+    <span class="badge badge-{{ status }}">{{ status|upper }}</span>
+    <span>Operation: <code>{{ op_id[:8] }}</code></span>
+    {% if status == 'running' %}
+    <form hx-post="/operations/{{ op_id }}/cancel" hx-target="#op-status-bar-{{ op_id }}" hx-swap="outerHTML" style="margin-left:auto">
+        <button class="btn btn-danger btn-sm">Cancel</button>
+    </form>
+    {% endif %}
+</div>

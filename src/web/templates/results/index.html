@@ -40,6 +40,10 @@
                 <option value="server" {% if filter_source == 'server' %}selected{% endif %}>Server</option>
             </select>
         </div>
+        <label class="form-label flex gap-05" style="margin-bottom:0;align-items:center;cursor:pointer">
+            <input type="checkbox" name="starred" value="1" class="form-checkbox" {% if filter_starred %}checked{% endif %}>
+            Starred only
+        </label>
         <button type="submit" class="btn btn-secondary">Filter</button>
     </form>
 </div>
@@ -59,6 +63,7 @@
             <thead>
                 <tr>
                     <th class="th-checkbox"></th>
+                    <th class="th-star"></th>
                     <th>Type</th>
                     <th>Name</th>
                     <th>Findings</th>
@@ -75,6 +80,7 @@
                 {% for item in loot_items %}
                 <tr>
                     <td class="td-checkbox"><input type="checkbox" name="loot_ids" value="{{ item.id }}" class="form-checkbox bulk-check loot-check"></td>
+                    <td class="td-star"><span class="loot-star{% if item.starred %} starred{% endif %}" data-loot-id="{{ item.id }}" onclick="toggleLootStar(this)" title="Star">{{ ('&#9733;' if item.starred else '&#9734;')|safe }}</span></td>
                     <td><span class="loot-type-badge loot-type-{{ item.loot_type }}">{{ item.loot_type }}</span>{% if item.source == 'server' %} <span class="badge badge-server" title="From Sliver server">Server</span>{% endif %}</td>
                     <td data-loot-id="{{ item.id }}">
                         <div class="loot-name-inner">

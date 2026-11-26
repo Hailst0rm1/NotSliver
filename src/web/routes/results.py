@@ -37,10 +37,13 @@ def index():
     filter_op = request.args.get("operation_id", "")
     filter_engagement = request.args.get("engagement_id", "")
     filter_source = request.args.get("source", "")
+    filter_starred = request.args.get("starred", "")
 
     query = "SELECT * FROM loot WHERE 1=1"
     params = []
 
+    if filter_starred:
+        query += " AND starred = 1"
     if filter_session:
         query += " AND session_id = ?"
         params.append(filter_session)
@@ -138,6 +141,7 @@ def index():
         filter_type=filter_type,
         filter_engagement=filter_engagement,
         filter_source=filter_source,
+        filter_starred=filter_starred,
     )
 
 

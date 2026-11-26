@@ -1,8 +1,8 @@
 # NotSliver Development Environment
 {pkgs ? import <nixpkgs> {}}:
 let
-  python = pkgs.python311;
-  pythonPkgs = pkgs.python311Packages;
+  python = pkgs.python312;
+  pythonPkgs = python.pkgs;
 in
 pkgs.mkShell {
   packages = with pkgs; [
@@ -36,9 +36,10 @@ pkgs.mkShell {
   ];
 
   shellHook = ''
-    # Create venv if it doesn't exist (for sliver-py and grpc deps)
-    if [ ! -d .venv ]; then
+    # Recreate the venv when its interpreter is missing or has changed.
+    if [ ! -x .venv/bin/python ] || [ "$(.venv/bin/python -c 'import sys; print(sys.base_prefix)')" != "${python}" ]; then
       echo "Creating virtualenv for sliver-py..."
+      rm -rf .venv
       python -m venv .venv --system-site-packages
       source .venv/bin/activate
       pip install --quiet sliver-py pyyaml

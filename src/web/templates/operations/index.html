@@ -10,10 +10,21 @@
 {% endif %}
 
 <div id="op-result" class="mb-1">
-    <!-- HTMX operation status and logs swap here -->
+    <!-- HTMX status bars swap here -->
 </div>
 
-<form hx-post="/operations/run" hx-target="#op-result" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+<div id="op-log-panel" class="op-log mt-1" style="display:none">
+</div>
+<details id="op-output-details" class="op-output-panel mt-1 mb-2" open style="display:none">
+    <summary class="op-output-toggle">
+        <span class="op-output-toggle-icon">&#9660;</span>
+        Command Output
+    </summary>
+    <div id="op-output-panel" class="op-output-content">
+    </div>
+</details>
+
+<form hx-post="/operations/run" hx-target="#op-result" hx-swap="afterbegin" hx-disabled-elt="find button[type=submit]">
     <!-- Target Selector -->
     <div class="card mb-2">
         <h3 class="card-title">Target</h3>
@@ -78,7 +89,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Parent PID (name or PID)</label>
-                        <input type="text" name="process_config__ppid" class="form-input" value="{{ exec_settings.get('ppid', 'explorer.exe') }}">
+                        <input type="text" name="process_config__ppid" class="form-input" value="{{ exec_settings.get('ppid', '') }}">
                     </div>
                 </div>
             </div>
@@ -93,7 +104,7 @@
                 <div class="execution-settings-row">
                     <div class="form-group">
                         <label class="form-label">Parent PID (name or PID)</label>
-                        <input type="text" name="process_config__execute_ppid" class="form-input" value="{{ exec_settings.get('execute_ppid', 'explorer.exe') }}">
+                        <input type="text" name="process_config__execute_ppid" class="form-input" value="{{ exec_settings.get('execute_ppid', '') }}">
                     </div>
                 </div>
             </div>
@@ -158,7 +169,7 @@
                     {% elif p.type == 'number' %}
                     <input type="number" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}">
                     {% else %}
-                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}"{% if p.get('dynamic_default') %} data-dynamic-default='{{ p.dynamic_default | tojson }}'{% endif %}>
+                    <input type="text" name="param__{{ action.id }}__{{ p.name }}" class="form-input" value="{{ p.get('default', '') }}"{% if p.get('dynamic_default') %} data-dynamic-default='{{ p.dynamic_default | tojson }}'{% endif %}{% if p.get('placeholder') %} data-dynamic-placeholder='{{ p.placeholder | tojson }}'{% endif %}>
                     {% endif %}
                     {% if p.get('hint') %}<span class="form-hint">{{ p.hint }}</span>{% endif %}
                 </div>
@@ -233,7 +244,7 @@
                     <td>
                         <span class="badge badge-{{ op.status }}"
                               {% if op.status == 'running' %}
-                              hx-get="/api/operations/{{ op.id }}/status"
+                              hx-get="/api/operations/{{ op.id }}/badge"
                               hx-trigger="every 3s"
                               hx-swap="outerHTML"
                               {% endif %}>

@@ -1,29 +1,31 @@
-<div class="op-status op-status-{{ status }}">
+<div id="op-status-bar-{{ op_id }}" class="op-status op-status-{{ status }}"
+     {% if status == 'running' %}
+     hx-get="/api/operations/{{ op_id }}/status-bar"
+     hx-trigger="every 3s"
+     hx-swap="outerHTML"
+     {% endif %}>
     <span class="badge badge-{{ status }}">{{ status|upper }}</span>
     <span>Operation: <code>{{ op_id[:8] }}</code></span>
     {% if status == 'running' %}
-    <form hx-post="/operations/{{ op_id }}/cancel" hx-target="#op-result" hx-swap="innerHTML" style="margin-left:auto">
+    <form hx-post="/operations/{{ op_id }}/cancel" hx-target="#op-status-bar-{{ op_id }}" hx-swap="outerHTML" style="margin-left:auto">
         <button class="btn btn-danger btn-sm">Cancel</button>
     </form>
     {% endif %}
 </div>
 {% if status == 'running' %}
-<div id="op-log-{{ op_id }}" class="op-log mt-1"
-     hx-get="/api/operations/{{ op_id }}/log"
-     hx-trigger="every 2s"
-     hx-swap="innerHTML">
-    <div class="text-muted">Waiting for logs...</div>
-</div>
-<details class="op-output-panel mt-1" open>
-    <summary class="op-output-toggle">
-        <span class="op-output-toggle-icon">&#9660;</span>
-        Command Output
-    </summary>
-    <div id="op-output-{{ op_id }}" class="op-output-content"
-         hx-get="/api/operations/{{ op_id }}/output"
+{# OOB: append separator + start polling into persistent log panel #}
+<div id="op-log-panel" hx-swap-oob="beforeend">
+    <div class="op-log-separator">&#9656; Operation {{ op_id[:8] }}</div>
+    <div id="op-log-poller-{{ op_id }}"
+         hx-get="/api/operations/{{ op_id }}/log-append"
          hx-trigger="every 2s"
-         hx-swap="innerHTML">
-        <span class="text-muted">No output yet...</span>
-    </div>
-</details>
+         hx-target="#op-log-panel"
+         hx-swap="beforeend"></div>
+</div>
+{# OOB: append separator + start polling into persistent output panel #}
+<div id="op-output-panel" hx-swap-oob="beforeend"><div class="op-output-separator">&#9656; Operation {{ op_id[:8] }}</div><div id="op-output-poller-{{ op_id }}"
+         hx-get="/api/operations/{{ op_id }}/output-append"
+         hx-trigger="every 2s"
+         hx-target="#op-output-panel"
+         hx-swap="beforeend"></div></div>
 {% endif %}

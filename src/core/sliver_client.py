@@ -153,6 +153,21 @@ async def interact_beacon(beacon_id: str):
     return await _client.interact_beacon(beacon_id)
 
 
+async def open_session(beacon_id: str) -> bool:
+    """Open an interactive session from a beacon (like 'interactive' in Sliver CLI)."""
+    if not _connected or _client is None:
+        raise ConnectionError("Not connected to Sliver server")
+    from sliver.pb.sliverpb import sliver_pb2
+
+    req = sliver_pb2.OpenSession()
+    req.Request.BeaconID = beacon_id
+    req.Request.Async = True
+    result = await _client._stub.OpenSession(req, timeout=30)
+    if result.Response and result.Response.Err:
+        raise RuntimeError(result.Response.Err)
+    return True
+
+
 async def kill_session(session_id: str) -> bool:
     if not _connected or _client is None:
         return False
@@ -194,6 +209,9 @@ async def start_listener(listener_type: str, host: str, port: int, **kwargs) -> 
             logger.error(f"Unknown listener type: {listener_type}")
             return None
 
+        if not job or not job.JobID:  # JobID 0 == never bound; don't persist a ghost
+            logger.error(f"{listener_type} listener returned no job id (bind likely failed)")
+            return None
         return {"id": job.JobID, "type": listener_type, "host": host, "port": port}
     except Exception as e:
         logger.error(f"Failed to start {listener_type} listener: {e}")
@@ -570,6 +588,41 @@ async def get_process_info(target_id: str, target_type: str = "session") -> tupl
     except Exception as e:
         logger.debug(f"GetPrivs failed for {target_type} {target_id[:8]}: {e}")
         return "", ""
+
+
+async def get_ifconfig(target_id: str, target_type: str = "session") -> list[str]:
+    """Run ifconfig on the target and return a list of IP addresses (without CIDR suffix).
+
+    Filters out loopback (127.x, ::1) and link-local (169.254.x, fe80::) addresses.
+    Returns an empty list on failure.
+    """
+    if not _connected or _client is None:
+        raise ConnectionError("Not connected to Sliver server")
+    try:
+        if target_type == "beacon":
+            interact = await _client.interact_beacon(target_id)
+        else:
+            interact = await _client.interact_session(target_id)
+
+        result = await interact.ifconfig()
+
+        if target_type == "beacon" and asyncio.isfuture(result):
+            result = await asyncio.wait_for(result, timeout=300)
+
+        ips = []
+        for iface in result.NetInterfaces:
+            for addr in iface.IPAddresses:
+                ip = addr.split("/")[0]
+                if ip.startswith("127.") or ip == "::1":
+                    continue
+                if ip.startswith("169.254.") or ip.lower().startswith("fe80:"):
+                    continue
+                ips.append(ip)
+        logger.info(f"ifconfig for {target_type} {target_id[:8]}: {ips}")
+        return ips
+    except Exception as e:
+        logger.warning(f"ifconfig failed for {target_type} {target_id[:8]}: {e}")
+        return []
 
 
 async def migrate_target(target_id: str, target_type: str, process_name: str) -> bool:
@@ -1097,7 +1150,9 @@ async def save_profile_raw(name: str, config_dict: dict) -> bool:
 
         config.IsBeacon = config_dict.get("is_beacon", True)
         config.GOOS = config_dict.get("os", "windows")
-        config.GOARCH = config_dict.get("arch", "amd64")
+        _arch = config_dict.get("arch", "amd64")
+        _arch_map = {"x86": "386", "i386": "386", "i686": "386", "x64": "amd64", "x86_64": "amd64"}
+        config.GOARCH = _arch_map.get(_arch, _arch)
         config.TemplateName = "sliver"
         config.Debug = config_dict.get("debug", False)
         config.Evasion = config_dict.get("evasion", False)

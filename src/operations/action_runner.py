@@ -15,7 +15,7 @@ import logging
 import os
 from pathlib import Path
 
-from .base import BaseOperation, save_loot_file, execute_long
+from .base import BaseOperation, save_loot_file, execute_long, fmt_execute
 from ..core import sliver_client
 from ..core.database import get_db
 from ..core.config import SCRIPTS_DIR
@@ -81,6 +81,9 @@ async def run_action_batch(op_id: str, target_id: str, params: dict):
                 await _run_python_module(op, target_id, target_type, action, action_params)
             else:
                 await _run_generic_action(op, target_id, target_type, action, action_params)
+        except asyncio.CancelledError:
+            op.log("Operation cancelled", level="warn")
+            raise
         except asyncio.TimeoutError:
             op.log(f"'{action['name']}' timed out", level="error")
         except Exception as e:
@@ -145,15 +148,10 @@ async def _run_generic_action(op, target_id, target_type, action, action_params)
         await _upload_and_execute(op, interact, target_type, action, action_params)
 
 
-def _fmt_cmd(exe, args):
-    """Format a command like Sliver console output."""
-    parts = [exe] + [a for a in args] if args else [exe]
-    return " ".join(parts)
-
-
 async def _execute_cmd(op, interact, target_type, exe, args):
     """Execute a command with hidden window (Windows) and handle beacon futures."""
-    op.log(f"[*] execute -- {_fmt_cmd(exe, args)}")
+    args_str = " ".join(str(a) for a in args) if args else ""
+    op.log(f"[*] {fmt_execute(exe, args_str)}")
     return await execute_long(interact, exe, args or [], output=True, timeout=300)
 
 

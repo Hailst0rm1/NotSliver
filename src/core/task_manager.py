@@ -12,12 +12,12 @@ import logging
 from datetime import datetime, timezone
 from typing import Callable, Coroutine, Optional
 
-from .async_bridge import submit_async
+from .async_bridge import submit_async, get_loop
 from .database import get_db, execute_write, get_active_engagement_id
 
 logger = logging.getLogger(__name__)
 
-_running_tasks: dict = {}
+_running_tasks: dict[str, asyncio.Task] = {}
 
 
 def create_operation(op_type: str, session_id: Optional[str], parameters: dict) -> str:
@@ -60,8 +60,15 @@ def submit_operation(
                 (str(e), datetime.now(timezone.utc).isoformat(), op_id),
             )
 
-    future = submit_async(_wrapped())
-    _running_tasks[op_id] = future
+    async def _track():
+        task = asyncio.current_task()
+        _running_tasks[op_id] = task
+        try:
+            await _wrapped()
+        finally:
+            _running_tasks.pop(op_id, None)
+
+    submit_async(_track())
 
 
 def log_operation(op_id: str, message: str, level: str = "info", action_id: str = None) -> None:
@@ -77,17 +84,17 @@ def get_operation(op_id: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def get_operation_logs(op_id: str, action_id: str = None) -> list[dict]:
+def get_operation_logs(op_id: str, action_id: str = None, after_id: int = 0) -> list[dict]:
     db = get_db()
     if action_id:
         rows = db.execute(
-            "SELECT * FROM operation_logs WHERE operation_id=? AND action_id=? ORDER BY timestamp ASC",
-            (op_id, action_id),
+            "SELECT * FROM operation_logs WHERE operation_id=? AND action_id=? AND id > ? ORDER BY id ASC",
+            (op_id, action_id, after_id),
         ).fetchall()
     else:
         rows = db.execute(
-            "SELECT * FROM operation_logs WHERE operation_id=? ORDER BY timestamp ASC",
-            (op_id,),
+            "SELECT * FROM operation_logs WHERE operation_id=? AND id > ? ORDER BY id ASC",
+            (op_id, after_id),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -101,8 +108,17 @@ def get_recent_operations(limit: int = 20) -> list[dict]:
 
 
 def cancel_operation(op_id: str) -> bool:
-    future = _running_tasks.get(op_id)
-    if future and not future.done():
-        future.cancel()
+    task = _running_tasks.get(op_id)
+    if task and not task.done():
+        loop = get_loop()
+        loop.call_soon_threadsafe(task.cancel)
+        return True
+    # Fallback: if task ref is gone but DB still shows running, force-update
+    op = get_operation(op_id)
+    if op and op["status"] == "running":
+        execute_write(
+            "UPDATE operations SET status='cancelled', completed_at=? WHERE id=?",
+            (datetime.now(timezone.utc).isoformat(), op_id),
+        )
         return True
     return False

@@ -7,7 +7,7 @@
                 <label class="form-label">{{ name }}</label>
                 <input type="text" name="var_{{ name }}" class="form-input"
                        value="{{ variables.get(name, '') }}"
-                       {% if name == 'PASSWORD' or name == 'NT_HASH' or name == 'AES_KEY' %}
+                       {% if name in ('PASSWORD', 'NT_HASH', 'AES_KEY', 'KRB5CCNAME') %}
                        autocomplete="off"
                        {% endif %}
                        placeholder="{{ name }}">
@@ -50,11 +50,13 @@
         <table>
             <thead>
                 <tr>
-                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Domain</th>
                     <th>Username</th>
                     <th>Password</th>
                     <th>NT Hash</th>
                     <th>AES Key</th>
+                    <th>Ticket</th>
                     <th>Target</th>
                     <th>Actions</th>
                 </tr>
@@ -63,11 +65,13 @@
                 {% for cred in credentials %}
                 <tr>
                     <form method="POST" action="/engagements/{{ engagement.id }}/credentials/{{ cred.id }}/edit">
-                    <td><input type="text" name="set_name" class="form-input form-input-sm" value="{{ cred.set_name }}" required></td>
+                    <td><input type="text" name="set_name" class="form-input form-input-sm" value="{{ cred.set_name }}"></td>
+                    <td><input type="text" name="domain" class="form-input form-input-sm" value="{{ cred.domain }}"></td>
                     <td><input type="text" name="username" class="form-input form-input-sm" value="{{ cred.username }}"></td>
                     <td><input type="text" name="password" class="form-input form-input-sm" value="{{ cred.password }}" autocomplete="off"></td>
                     <td><input type="text" name="nt_hash" class="form-input form-input-sm" value="{{ cred.nt_hash }}" autocomplete="off"></td>
                     <td><input type="text" name="aes_key" class="form-input form-input-sm" value="{{ cred.aes_key }}" autocomplete="off"></td>
+                    <td><input type="text" name="krb5ccname" class="form-input form-input-sm" value="{{ cred.krb5ccname }}" autocomplete="off"></td>
                     <td><input type="text" name="target" class="form-input form-input-sm" value="{{ cred.target }}"></td>
                     <td>
                         <div class="btn-group">
@@ -87,11 +91,13 @@
                 <!-- Add new row -->
                 <tr>
                     <form method="POST" action="/engagements/{{ engagement.id }}/credentials/add">
-                    <td><input type="text" name="set_name" class="form-input form-input-sm" placeholder="name" required></td>
+                    <td><input type="text" name="set_name" class="form-input form-input-sm" placeholder="description"></td>
+                    <td><input type="text" name="domain" class="form-input form-input-sm" placeholder="domain"></td>
                     <td><input type="text" name="username" class="form-input form-input-sm" placeholder="username"></td>
                     <td><input type="text" name="password" class="form-input form-input-sm" placeholder="password" autocomplete="off"></td>
                     <td><input type="text" name="nt_hash" class="form-input form-input-sm" placeholder="NT hash" autocomplete="off"></td>
                     <td><input type="text" name="aes_key" class="form-input form-input-sm" placeholder="AES key" autocomplete="off"></td>
+                    <td><input type="text" name="krb5ccname" class="form-input form-input-sm" placeholder="Ticket path" autocomplete="off"></td>
                     <td><input type="text" name="target" class="form-input form-input-sm" placeholder="target"></td>
                     <td><button type="submit" class="btn btn-primary btn-sm">Add</button></td>
                     </form>
@@ -99,6 +105,31 @@
             </tbody>
         </table>
     </div>
+</div>
+
+<div class="card mb-2">
+    <div class="flex-between mb-1">
+        <h3 class="card-title" style="margin-bottom:0">Output Files</h3>
+        <span class="text-muted" style="font-size:0.8rem">{{ variables.get('OUTDIR', '') }}</span>
+    </div>
+    {% if variables.get('OUTDIR') %}
+    <div class="file-browser-container">
+        <div class="file-nav-column">
+            <div class="file-nav-panel" id="file-tree-{{ engagement.id }}"
+                 data-file-api="/api/engagements/{{ engagement.id }}/outdir"
+                 hx-get="/api/engagements/{{ engagement.id }}/outdir/files"
+                 hx-trigger="load"
+                 hx-swap="innerHTML">
+                <span class="text-muted">Loading...</span>
+            </div>
+        </div>
+        <div class="file-viewer" id="file-viewer-{{ engagement.id }}"
+             data-cred-import="/engagements/{{ engagement.id }}/credentials"
+             style="display:none"></div>
+    </div>
+    {% else %}
+    <span class="text-muted">Set the OUTDIR variable above to browse atm output files.</span>
+    {% endif %}
 </div>
 
 <script>

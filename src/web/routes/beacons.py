@@ -61,6 +61,16 @@ def kill(beacon_id: str):
     return redirect(url_for("dashboard.index"))
 
 
+@bp.route("/<beacon_id>/interactive", methods=["POST"])
+def open_interactive(beacon_id: str):
+    try:
+        submit_async_wait(sliver_client.open_session(beacon_id), timeout=30)
+        flash("Interactive session requested (will open on next check-in)", "success")
+    except Exception as e:
+        flash(f"Failed to open session: {e}", "error")
+    return redirect(url_for("dashboard.index"))
+
+
 @bp.route("/<beacon_id>/enrich", methods=["POST"])
 def enrich(beacon_id: str):
     try:

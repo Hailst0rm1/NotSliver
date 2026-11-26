@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     priv_level      TEXT,
     process_integrity TEXT,
     process_name    TEXT,
+    ip_addresses    TEXT,
     first_seen      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_seen       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_alive        BOOLEAN DEFAULT 1
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS beacons (
     priv_level      TEXT,
     process_integrity TEXT,
     process_name    TEXT,
+    ip_addresses    TEXT,
     first_seen      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_seen       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_alive        BOOLEAN DEFAULT 1
@@ -173,13 +175,14 @@ CREATE TABLE IF NOT EXISTS engagement_credentials (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     engagement_id   TEXT NOT NULL,
     set_name        TEXT NOT NULL,
+    domain          TEXT NOT NULL DEFAULT '',
     username        TEXT NOT NULL DEFAULT '',
     password        TEXT NOT NULL DEFAULT '',
     nt_hash         TEXT NOT NULL DEFAULT '',
     aes_key         TEXT NOT NULL DEFAULT '',
+    krb5ccname      TEXT NOT NULL DEFAULT '',
     target          TEXT NOT NULL DEFAULT '',
-    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(engagement_id, set_name)
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS engagement_hostnames (
@@ -190,7 +193,7 @@ CREATE TABLE IF NOT EXISTS engagement_hostnames (
     source          TEXT NOT NULL DEFAULT 'manual',
     info            TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(engagement_id, ip_address, hostname)
+    UNIQUE(engagement_id, hostname)
 );
 
 CREATE TABLE IF NOT EXISTS enumeration_scans (
@@ -258,6 +261,11 @@ def _run_migrations() -> None:
         ("loot", "report_path", "ALTER TABLE loot ADD COLUMN report_path TEXT"),
         ("loot", "source", "ALTER TABLE loot ADD COLUMN source TEXT NOT NULL DEFAULT 'local'"),
         ("loot", "server_loot_id", "ALTER TABLE loot ADD COLUMN server_loot_id TEXT"),
+        ("loot", "starred", "ALTER TABLE loot ADD COLUMN starred INTEGER NOT NULL DEFAULT 0"),
+        ("engagement_credentials", "krb5ccname", "ALTER TABLE engagement_credentials ADD COLUMN krb5ccname TEXT NOT NULL DEFAULT ''"),
+        ("engagement_credentials", "domain", "ALTER TABLE engagement_credentials ADD COLUMN domain TEXT NOT NULL DEFAULT ''"),
+        ("sessions", "ip_addresses", "ALTER TABLE sessions ADD COLUMN ip_addresses TEXT"),
+        ("beacons", "ip_addresses", "ALTER TABLE beacons ADD COLUMN ip_addresses TEXT"),
     ]
     for table, column, sql in migrations:
         try:
@@ -281,6 +289,76 @@ def _run_migrations() -> None:
         _db.commit()
     except Exception as e:
         logger.debug(f"Migration skipped (loot hostname backfill): {e}")
+
+    # Rebuild engagement_hostnames with UNIQUE(engagement_id, hostname) instead of
+    # UNIQUE(engagement_id, ip_address, hostname) so one hostname can only map to one IP.
+    try:
+        idx = _db.execute("PRAGMA index_info('sqlite_autoindex_engagement_hostnames_1')").fetchall()
+        col_names = [row[2] for row in idx]
+        if "ip_address" in col_names:
+            _db.executescript("""
+                CREATE TABLE IF NOT EXISTS engagement_hostnames_new (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    engagement_id   TEXT NOT NULL,
+                    ip_address      TEXT NOT NULL,
+                    hostname        TEXT NOT NULL,
+                    source          TEXT NOT NULL DEFAULT 'manual',
+                    info            TEXT NOT NULL DEFAULT '',
+                    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(engagement_id, hostname)
+                );
+                INSERT OR REPLACE INTO engagement_hostnames_new
+                    (engagement_id, ip_address, hostname, source, info, created_at)
+                    SELECT engagement_id, ip_address, hostname, source, info, created_at
+                    FROM engagement_hostnames ORDER BY id ASC;
+                DROP TABLE engagement_hostnames;
+                ALTER TABLE engagement_hostnames_new RENAME TO engagement_hostnames;
+                CREATE INDEX IF NOT EXISTS idx_engagement_hostnames_eid
+                    ON engagement_hostnames(engagement_id);
+            """)
+            _db.commit()
+            logger.info("Migration: rebuilt engagement_hostnames with UNIQUE(engagement_id, hostname)")
+    except Exception as e:
+        logger.debug(f"Migration skipped (engagement_hostnames unique constraint): {e}")
+
+    # Remove UNIQUE(engagement_id, set_name) from engagement_credentials
+    # since set_name (description) is now optional and duplicates are valid.
+    try:
+        # Check if table has a unique constraint on set_name by looking at the CREATE TABLE sql
+        tbl_sql = _db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='engagement_credentials'"
+        ).fetchone()
+        needs_rebuild = tbl_sql and "UNIQUE" in (tbl_sql[0] or "")
+        if needs_rebuild:
+            _db.executescript("""
+                CREATE TABLE IF NOT EXISTS engagement_credentials_new (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    engagement_id   TEXT NOT NULL,
+                    set_name        TEXT NOT NULL DEFAULT '',
+                    domain          TEXT NOT NULL DEFAULT '',
+                    username        TEXT NOT NULL DEFAULT '',
+                    password        TEXT NOT NULL DEFAULT '',
+                    nt_hash         TEXT NOT NULL DEFAULT '',
+                    aes_key         TEXT NOT NULL DEFAULT '',
+                    krb5ccname      TEXT NOT NULL DEFAULT '',
+                    target          TEXT NOT NULL DEFAULT '',
+                    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO engagement_credentials_new
+                    (id, engagement_id, set_name, domain, username, password, nt_hash, aes_key, krb5ccname, target, created_at)
+                    SELECT id, engagement_id, set_name,
+                           COALESCE(domain, ''), username, password, nt_hash, aes_key,
+                           COALESCE(krb5ccname, ''), target, created_at
+                    FROM engagement_credentials;
+                DROP TABLE engagement_credentials;
+                ALTER TABLE engagement_credentials_new RENAME TO engagement_credentials;
+                CREATE INDEX IF NOT EXISTS idx_engagement_credentials_eid
+                    ON engagement_credentials(engagement_id);
+            """)
+            _db.commit()
+            logger.info("Migration: removed UNIQUE constraint from engagement_credentials")
+    except Exception as e:
+        logger.debug(f"Migration skipped (engagement_credentials unique constraint): {e}")
 
     # Migrate scripts table: drop removed columns (filename, used_by)
     try:

@@ -14,7 +14,7 @@
     <div style="color: var(--red); margin-top: 0.25rem; font-size: 0.85rem;">{{ operation.error_message }}</div>
     {% endif %}
     {% if operation.status == 'completed' %}
-    <div style="margin-top: 0.5rem;"><a href="/results" class="btn btn-secondary btn-sm">View Results</a></div>
+    <div style="margin-top: 0.5rem;"><a href="/results/?operation_id={{ operation.id }}" class="btn btn-secondary btn-sm">View Results</a></div>
     {% endif %}
 </div>
 {% endif %}

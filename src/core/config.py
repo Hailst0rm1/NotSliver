@@ -16,6 +16,9 @@ SCRIPTS_DIR = _DEFAULT_DATA_DIR / "scripts"
 EXTENSIONS_DIR = _DEFAULT_DATA_DIR / "extensions"
 ENUMERATION_DIR = _DEFAULT_DATA_DIR / "enumeration"
 
+# Where NetExec's lsassy module exports Kerberos ccache tickets (NXC default)
+LSASSY_TICKETS_DIR = Path.home() / ".nxc" / "modules" / "lsassy"
+
 
 def set_data_dir(data_dir: str | Path) -> None:
     """Reconfigure all data paths to use the given root directory."""

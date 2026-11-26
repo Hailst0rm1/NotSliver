@@ -1113,6 +1113,20 @@ button[disabled] {
     cursor: not-allowed;
 }
 
+/* Operation log separator between ops */
+.op-log-separator {
+    color: var(--overlay1);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.3rem 0.5rem;
+    border-top: 1px solid var(--surface1);
+    margin-top: 0.25rem;
+}
+.op-log-separator:first-child {
+    border-top: none;
+    margin-top: 0;
+}
+
 /* Inline notifications (HTMX-swapped, not toast) */
 #op-result > .notification {
     position: static;
@@ -1135,6 +1149,8 @@ button[disabled] {
 .ansi-overlay { color: var(--overlay1); }
 .ansi-sky { color: var(--sky); }
 .ansi-pink { color: var(--pink); }
+.ansi-link { color: var(--blue); text-decoration: underline; }
+.ansi-link:hover { color: var(--sky); }
 
 /* Status Dots (alive/dead indicators) */
 .status-dot {
@@ -1425,6 +1441,12 @@ button[disabled] {
 }
 
 .th-checkbox,
+.td-ips {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
 .td-checkbox {
     width: 32px;
     text-align: center;
@@ -1794,6 +1816,43 @@ a.table-link:hover {
     color: var(--text);
 }
 
+.file-viewer-markdown {
+    padding: 0.75rem;
+    max-height: calc(90vh - 170px);
+    overflow-y: auto;
+    color: var(--text);
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.file-viewer-markdown h1,
+.file-viewer-markdown h2,
+.file-viewer-markdown h3,
+.file-viewer-markdown h4,
+.file-viewer-markdown h5,
+.file-viewer-markdown h6 {
+    color: var(--mauve);
+    margin: 0.5rem 0 0.25rem;
+}
+
+.file-viewer-markdown hr {
+    border: none;
+    border-top: 1px solid var(--surface1);
+    margin: 0.5rem 0;
+}
+
+.file-viewer-markdown li {
+    margin-left: 1rem;
+    list-style: disc;
+}
+
+.file-viewer-html {
+    width: 100%;
+    height: calc(90vh - 170px);
+    border: none;
+    background: #fff;
+}
+
 /* View tab switcher (Scans / Full Tree) */
 .file-view-tabs {
     display: flex;
@@ -1863,11 +1922,14 @@ a.table-link:hover {
     transition: transform 0.15s;
 }
 
-.file-tree-dir.collapsed > .file-tree-toggle .file-tree-icon {
+.collapsed > .file-tree-toggle .file-tree-icon,
+.collapsed > .file-tree-dir-row .file-tree-icon,
+.collapsed > .scans-port-row .file-tree-icon {
     transform: rotate(-90deg);
 }
 
-.file-tree-dir.collapsed > .file-tree-list {
+.file-tree-dir.collapsed > .file-tree-list,
+.file-tree-dir.collapsed > .scans-port-files {
     display: none;
 }
 
@@ -1892,11 +1954,54 @@ a.table-link:hover {
     text-decoration: underline;
 }
 
+.file-tree-link.active,
+.scans-file-link.active {
+    color: var(--mauve);
+    font-weight: 600;
+}
+
 .file-tree-size {
     color: var(--overlay1);
     font-size: 0.75rem;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.file-actions {
+    display: none;
+    gap: 0.15rem;
+    flex-shrink: 0;
+}
+
+.file-tree-file:hover .file-actions,
+.scans-file:hover .file-actions,
+.file-tree-dir-row:hover .file-actions,
+.scans-host-header:hover .file-actions,
+.scans-port-row:hover .file-actions {
+    display: flex;
+}
+
+.file-tree-dir-row,
+.scans-port-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.file-action-btn {
+    color: var(--overlay1);
+    text-decoration: none;
+    font-size: 0.8rem;
+    padding: 0 0.15rem;
+    line-height: 1;
+}
+
+.file-action-btn:hover {
+    color: var(--text);
+}
+
+.file-action-delete:hover {
+    color: var(--red);
 }
 
 /* Scans View Styles */
@@ -1905,12 +2010,24 @@ a.table-link:hover {
 }
 
 .scans-host-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     font-weight: 600;
     font-size: 0.85rem;
     color: var(--green);
     padding: 0.2rem 0;
     border-bottom: 1px solid var(--surface1);
     margin-bottom: 0.3rem;
+    cursor: pointer;
+}
+
+.scans-host.collapsed > .scans-list {
+    display: none;
+}
+
+.scans-host.collapsed > .scans-host-header .file-tree-icon {
+    transform: rotate(-90deg);
 }
 
 .scans-list {
@@ -1989,10 +2106,6 @@ a.table-link:hover {
     margin: 0;
 }
 
-.scans-port.collapsed > .scans-port-toggle .file-tree-icon {
-    transform: rotate(-90deg);
-}
-
 .scans-port.collapsed > .scans-port-files {
     display: none;
 }
@@ -2020,6 +2133,30 @@ a.table-link:hover {
 .scans-file.starred > .scans-file-link {
     color: var(--yellow);
     font-weight: 500;
+}
+
+/* Star/favorite for loot results */
+.th-star,
+.td-star {
+    width: 28px;
+    text-align: center;
+    padding: 0 0.2rem;
+}
+
+.loot-star {
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: var(--overlay1);
+    transition: color 0.15s;
+    user-select: none;
+}
+
+.loot-star:hover {
+    color: var(--yellow);
+}
+
+.loot-star.starred {
+    color: var(--yellow);
 }
 
 /* Modal */
@@ -2100,7 +2237,7 @@ a.table-link:hover {
 
 .op-output-content {
     background-color: var(--crust);
-    padding: 0.75rem;
+    padding: 0.4rem 0.75rem;
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
     font-size: 0.8rem;
     line-height: 1.5;
@@ -2111,6 +2248,12 @@ a.table-link:hover {
     color: var(--text);
 }
 
+/* Hide poller divs inside the output panel (they sit in pre-wrap context) */
+[id^="op-output-poller-"],
+[id^="op-log-poller-"] {
+    display: none;
+}
+
 .op-output-entry {
     padding: 0.1rem 0;
     white-space: pre-wrap;
@@ -2118,7 +2261,23 @@ a.table-link:hover {
 }
 
 .op-output-entry + .op-output-entry {
-    border-top: 1px solid var(--surface0);
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
+    border-top: 1px solid var(--surface1);
+}
+
+.op-output-separator {
+    border-top: 1px solid var(--surface1);
+    color: var(--overlay1);
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.2rem 0;
+    white-space: normal;
+}
+.op-output-separator:first-child {
+    border-top: none;
+}
+
+.op-output-cmd {
+    font-size: 0.75rem;
+    color: var(--subtext0);
+    margin-bottom: 0.2rem;
 }

@@ -217,9 +217,12 @@ def cancel_operation(op_id: str):
     success = task_manager.cancel_operation(op_id)
 
     if is_htmx:
-        # Return a small status snippet instead of a full page redirect
+        # Return updated status bar; pollers will flush remaining logs
         status = "cancelled" if success else "failed"
-        return render_template("operations/_status.html", op_id=op_id, status=status)
+        return render_template(
+            "operations/_status_bar.html",
+            op_id=op_id, status=status,
+        )
 
     if success:
         flash("Operation cancelled", "success")

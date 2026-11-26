@@ -95,15 +95,59 @@ document.addEventListener('DOMContentLoaded', function() { initBulkSelects(); })
 document.body.addEventListener('htmx:afterSwap', function(evt) {
     initBulkSelects(evt.detail.target);
 
-    // Auto-scroll operation output and log panels to bottom on new content
+    // Auto-scroll and show persistent log/output panels on new content
     var target = evt.detail.target;
+    if (target && target.id === 'op-output-panel') {
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
+        var details = document.getElementById('op-output-details');
+        if (details) details.style.display = '';
+    }
+    if (target && target.id === 'op-log-panel') {
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
+        target.style.display = '';
+    }
     if (target && target.classList && target.classList.contains('op-output-content')) {
-        target.scrollTop = target.scrollHeight;
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
     }
     if (target && target.classList && target.classList.contains('op-log')) {
-        target.scrollTop = target.scrollHeight;
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
     }
 });
+
+// Show persistent panels when OOB content arrives
+document.body.addEventListener('htmx:oobAfterSwap', function(evt) {
+    var target = evt.detail.target;
+    if (target && target.id === 'op-log-panel') {
+        target.style.display = '';
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
+    }
+    if (target && target.id === 'op-output-panel') {
+        if (!target._userScrolled) target.scrollTop = target.scrollHeight;
+        var details = document.getElementById('op-output-details');
+        if (details) details.style.display = '';
+    }
+});
+
+// Track user scroll on output/log panels — disable auto-scroll when user scrolls up
+(function() {
+    var panelIds = ['op-output-panel', 'op-log-panel'];
+    function isNearBottom(el) {
+        return el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+    }
+    function attachScrollTracker(el) {
+        if (!el || el._scrollTracked) return;
+        el._scrollTracked = true;
+        el.addEventListener('scroll', function() {
+            el._userScrolled = !isNearBottom(el);
+        });
+    }
+    // Attach to existing panels
+    panelIds.forEach(function(id) { attachScrollTracker(document.getElementById(id)); });
+    // Re-attach after HTMX swaps may recreate elements
+    document.body.addEventListener('htmx:afterSettle', function(evt) {
+        panelIds.forEach(function(id) { attachScrollTracker(document.getElementById(id)); });
+    });
+})();
 
 // Operations: conditional param visibility (show_if) and dynamic defaults
 document.addEventListener('DOMContentLoaded', function() {
@@ -152,6 +196,8 @@ document.addEventListener('DOMContentLoaded', function() {
             // Find the driving select by looking for selects whose option values match dynDef keys
             var actionParams = field.closest('.action-params');
             if (!actionParams) return;
+            var dynPlaceholder = field.hasAttribute('data-dynamic-placeholder')
+                ? JSON.parse(field.getAttribute('data-dynamic-placeholder')) : null;
             var selects = actionParams.querySelectorAll('select.param-driver');
             selects.forEach(function(sel) {
                 if (dynDef[sel.value] !== undefined) {
@@ -164,6 +210,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (isDynamic || currentVal === '') {
                         field.value = dynDef[sel.value];
                     }
+                }
+                if (dynPlaceholder) {
+                    field.placeholder = dynPlaceholder[sel.value] || '';
                 }
             });
         });
@@ -304,10 +353,15 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// Enumeration: intercept JSON file tree responses and render as HTML
+// Enumeration: intercept JSON file tree responses, render as HTML, preserve scroll
 document.body.addEventListener('htmx:beforeSwap', function(evt) {
     var target = evt.detail.target;
     if (!target || !target.id) return;
+
+    // Save scroll position for file nav panels before content is replaced
+    if (target.classList.contains('file-nav-panel')) {
+        target._savedScrollTop = target.scrollTop;
+    }
 
     var xhr = evt.detail.xhr;
     var contentType = xhr.getResponseHeader('Content-Type') || '';
@@ -327,6 +381,15 @@ document.body.addEventListener('htmx:beforeSwap', function(evt) {
     }
 });
 
+// Restore scroll position for file nav panels after swap
+document.body.addEventListener('htmx:afterSwap', function(evt) {
+    var target = evt.detail.target;
+    if (target && target.classList.contains('file-nav-panel') && target._savedScrollTop != null) {
+        target.scrollTop = target._savedScrollTop;
+        target._savedScrollTop = null;
+    }
+});
+
 // --- Full tree view ---
 
 function renderFileTree(entries, scanId) {
@@ -340,20 +403,37 @@ function renderEntries(entries, scanId) {
     var html = '';
     for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
+        // Virtual entries (synthetic '@...' paths, e.g. lsassy tickets) are
+        // read-only: they live outside the output dir, so no rename/delete.
+        var virtual = entry.path && entry.path.charAt(0) === '@';
         if (entry.type === 'dir') {
             html += '<li class="file-tree-dir">';
-            html += '<span class="file-tree-toggle" onclick="this.parentElement.classList.toggle(\'collapsed\')">';
+            html += '<span class="file-tree-dir-row">';
+            html += '<span class="file-tree-toggle" onclick="this.closest(\'li\').classList.toggle(\'collapsed\')">';
             html += '<span class="file-tree-icon">&#9660;</span> ' + escapeHtml(entry.name) + '/</span>';
+            if (!virtual) {
+                html += '<span class="file-actions">';
+                html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&#9998;</a>';
+                html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFolder(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&times;</a>';
+                html += '</span>';
+            }
+            html += '</span>';
             if (entry.children && entry.children.length > 0) {
                 html += '<ul class="file-tree-list">' + renderEntries(entry.children, scanId) + '</ul>';
             }
             html += '</li>';
         } else {
             html += '<li class="file-tree-file">';
-            html += '<a href="#" class="file-tree-link" onclick="loadFileContent(\'' +
+            html += '<a href="#" class="file-tree-link" data-path="' + escapeAttr(entry.path) + '" onclick="loadFileContent(\'' +
                 scanId + '\', \'' + escapeAttr(entry.path) + '\'); return false;">';
             html += escapeHtml(entry.name) + '</a>';
             html += '<span class="file-tree-size">' + formatSize(entry.size) + '</span>';
+            if (!virtual) {
+                html += '<span class="file-actions">';
+                html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&#9998;</a>';
+                html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFile(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&times;</a>';
+                html += '</span>';
+            }
             html += '</li>';
         }
     }
@@ -370,7 +450,12 @@ function renderScansView(hosts, scanId) {
     for (var h = 0; h < hosts.length; h++) {
         var host = hosts[h];
         html += '<div class="scans-host">';
-        html += '<div class="scans-host-header">' + escapeHtml(host.name) + '</div>';
+        html += '<div class="scans-host-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">';
+        html += '<span class="file-tree-icon">&#9660;</span> <span>' + escapeHtml(host.name) + '</span>';
+        html += '<span class="file-actions" onclick="event.stopPropagation()">';
+        html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(host.path) + '\', \'' + escapeAttr(host.name) + '\'); return false;">&#9998;</a>';
+        html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFolder(\'' + scanId + '\', \'' + escapeAttr(host.path) + '\', \'' + escapeAttr(host.name) + '\'); return false;">&times;</a>';
+        html += '</span></div>';
         html += '<ul class="scans-list">';
         for (var c = 0; c < host.children.length; c++) {
             var entry = host.children[c];
@@ -378,16 +463,19 @@ function renderScansView(hosts, scanId) {
                 html += renderScansFile(entry, scanId);
             } else if (entry.type === 'port') {
                 html += '<li class="scans-port">';
-                html += '<span class="scans-port-toggle" onclick="this.parentElement.classList.toggle(\'collapsed\')">';
+                html += '<span class="scans-port-row">';
+                html += '<span class="scans-port-toggle" onclick="this.closest(\'li\').classList.toggle(\'collapsed\')">';
                 html += '<span class="file-tree-icon">&#9660;</span> ';
                 html += '<span class="scans-port-proto scans-proto-' + entry.proto + '">' + entry.proto + '</span>';
                 html += '<span class="scans-port-num">' + entry.port + '</span>';
                 html += '</span>';
+                html += '<span class="file-actions">';
+                html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&#9998;</a>';
+                html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFolder(\'' + scanId + '\', \'' + escapeAttr(entry.path) + '\', \'' + escapeAttr(entry.name) + '\'); return false;">&times;</a>';
+                html += '</span></span>';
                 if (entry.children && entry.children.length > 0) {
                     html += '<ul class="scans-port-files">';
-                    for (var f = 0; f < entry.children.length; f++) {
-                        html += renderScansFile(entry.children[f], scanId);
-                    }
+                    html += renderScansChildren(entry.children, scanId);
                     html += '</ul>';
                 }
                 html += '</li>';
@@ -398,15 +486,45 @@ function renderScansView(hosts, scanId) {
     return html;
 }
 
+function renderScansChildren(children, scanId) {
+    var html = '';
+    for (var i = 0; i < children.length; i++) {
+        var child = children[i];
+        if (child.type === 'dir') {
+            html += '<li class="file-tree-dir">';
+            html += '<span class="file-tree-dir-row">';
+            html += '<span class="file-tree-toggle" onclick="this.closest(\'li\').classList.toggle(\'collapsed\')">';
+            html += '<span class="file-tree-icon">&#9660;</span> ' + escapeHtml(child.name) + '/</span>';
+            html += '<span class="file-actions">';
+            html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(child.path) + '\', \'' + escapeAttr(child.name) + '\'); return false;">&#9998;</a>';
+            html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFolder(\'' + scanId + '\', \'' + escapeAttr(child.path) + '\', \'' + escapeAttr(child.name) + '\'); return false;">&times;</a>';
+            html += '</span></span>';
+            if (child.children && child.children.length > 0) {
+                html += '<ul class="scans-port-files">';
+                html += renderScansChildren(child.children, scanId);
+                html += '</ul>';
+            }
+            html += '</li>';
+        } else {
+            html += renderScansFile(child, scanId);
+        }
+    }
+    return html;
+}
+
 function renderScansFile(file, scanId) {
     var starred = file.starred ? ' starred' : '';
     var html = '<li class="scans-file' + starred + '">';
     html += '<span class="scans-star" data-scan="' + scanId + '" data-path="' + escapeAttr(file.path) + '" onclick="toggleStar(this)">' +
         (file.starred ? '&#9733;' : '&#9734;') + '</span>';
-    html += '<a href="#" class="scans-file-link" onclick="loadFileContent(\'' +
+    html += '<a href="#" class="scans-file-link" data-path="' + escapeAttr(file.path) + '" onclick="loadFileContent(\'' +
         scanId + '\', \'' + escapeAttr(file.path) + '\'); return false;">';
     html += escapeHtml(file.name) + '</a>';
     html += '<span class="file-tree-size">' + formatSize(file.size) + '</span>';
+    html += '<span class="file-actions">';
+    html += '<a href="#" class="file-action-btn" title="Rename" onclick="renameFile(\'' + scanId + '\', \'' + escapeAttr(file.path) + '\', \'' + escapeAttr(file.name) + '\'); return false;">&#9998;</a>';
+    html += '<a href="#" class="file-action-btn file-action-delete" title="Delete" onclick="deleteFile(\'' + scanId + '\', \'' + escapeAttr(file.path) + '\', \'' + escapeAttr(file.name) + '\'); return false;">&times;</a>';
+    html += '</span>';
     html += '</li>';
     return html;
 }
@@ -441,16 +559,65 @@ function toggleStar(el) {
     });
 }
 
+function toggleLootStar(el) {
+    var lootId = el.getAttribute('data-loot-id');
+    fetch('/api/results/' + lootId + '/star', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+    })
+    .then(function(data) {
+        if (data.starred) {
+            el.classList.add('starred');
+            el.innerHTML = '&#9733;';
+        } else {
+            el.classList.remove('starred');
+            el.innerHTML = '&#9734;';
+        }
+    })
+    .catch(function(err) {
+        // Silently fail
+    });
+}
+
 // --- Shared: file content loader ---
+
+// API base for a file browser. Reads data-file-api off the tree panel so the
+// same tree/viewer JS serves both enumeration scans and engagement OUTDIR.
+function _fileApiBase(token) {
+    var panel = document.getElementById('file-tree-' + token);
+    return (panel && panel.dataset.fileApi) || ('/api/enumeration/' + token);
+}
 
 function loadFileContent(scanId, path) {
     var viewer = document.getElementById('file-viewer-' + scanId);
     if (!viewer) return;
 
+    // Highlight active file in the nav tree
+    var container = viewer.closest('.file-browser-container');
+    if (container) {
+        container.querySelectorAll('.file-tree-link.active, .scans-file-link.active').forEach(function(el) {
+            el.classList.remove('active');
+        });
+        var links = container.querySelectorAll('.file-tree-link[data-path], .scans-file-link[data-path]');
+        links.forEach(function(el) {
+            if (el.getAttribute('data-path') === path) el.classList.add('active');
+        });
+    }
+
+    // Revoke any previous blob URL to avoid memory leaks
+    var oldIframe = viewer.querySelector('iframe.file-viewer-html');
+    if (oldIframe && oldIframe.src && oldIframe.src.startsWith('blob:')) {
+        URL.revokeObjectURL(oldIframe.src);
+    }
+
     viewer.style.display = '';
     viewer.innerHTML = '<span class="text-muted">Loading...</span>';
 
-    fetch('/api/enumeration/' + scanId + '/file?path=' + encodeURIComponent(path))
+    fetch(_fileApiBase(scanId) + '/file?path=' + encodeURIComponent(path))
         .then(function(resp) {
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             return resp.json();
@@ -459,14 +626,103 @@ function loadFileContent(scanId, path) {
             var header = '<div class="file-viewer-header">' +
                 '<strong>' + escapeHtml(data.path) + '</strong>' +
                 '<span class="text-muted">' + formatSize(data.size) + '</span>' +
-                '<button type="button" class="btn btn-secondary btn-sm" onclick="this.closest(\'.file-viewer\').style.display=\'none\'">Close</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" onclick="closeFileViewer(this)">Close</button>' +
                 '</div>';
-            var content = '<pre class="file-viewer-content">' + escapeHtml(data.content) + '</pre>';
+            var content;
+            if (/\.html?$/i.test(data.path)) {
+                var blob = new Blob([data.content], {type: 'text/html'});
+                var blobUrl = URL.createObjectURL(blob);
+                content = '<iframe class="file-viewer-html" src="' + blobUrl + '" sandbox="allow-scripts allow-same-origin"></iframe>';
+            } else if (/\.md$/i.test(data.path)) {
+                content = '<div class="file-viewer-markdown">' + renderMarkdown(data.content) + '</div>';
+            } else {
+                content = '<pre class="file-viewer-content">' + ansiToHtml(data.content) + '</pre>';
+            }
             viewer.innerHTML = header + content;
+            // Parsed-creds files get a selectable picker above the raw content.
+            if (viewer.dataset.credImport && /_creds_parsed\.txt$/i.test(data.path)) {
+                loadCredsPicker(viewer, viewer.dataset.credImport, data.path);
+            }
         })
         .catch(function(err) {
             viewer.innerHTML = '<div class="notification notification-error">Failed to load file: ' + escapeHtml(err.message) + '</div>';
         });
+}
+
+// Render a checkbox table of the credentials parsed from a *_creds_parsed.txt
+// file so the user can pick which rows become credential sets. credBase is the
+// engagement credentials URL, e.g. /engagements/<id>/credentials.
+function loadCredsPicker(viewer, credBase, path) {
+    var box = document.createElement('div');
+    box.className = 'creds-picker card mb-1';
+    box.innerHTML = '<span class="text-muted">Parsing credentials…</span>';
+    var header = viewer.querySelector('.file-viewer-header');
+    header.insertAdjacentElement('afterend', box);
+
+    fetch(credBase + '/parse-preview?path=' + encodeURIComponent(path))
+        .then(function(resp) { return resp.json(); })
+        .then(function(data) {
+            if (data.error) { box.innerHTML = '<div class="notification notification-error">' + escapeHtml(data.error) + '</div>'; return; }
+            var rows = data.rows || [];
+            if (!rows.length) { box.innerHTML = '<span class="text-muted">No recognizable credentials in this file.</span>'; return; }
+            var html = '<div class="flex-between mb-1">' +
+                '<strong>Recognized credentials (' + rows.length + ')</strong>' +
+                '<button type="button" class="btn btn-primary btn-sm" onclick="sendSelectedCreds(this, \'' + escapeAttr(credBase) + '\')">Send selected to credential sets</button>' +
+                '</div>';
+            html += '<div class="table-container"><table><thead><tr>' +
+                '<th><input type="checkbox" onclick="toggleAllCreds(this)"></th>' +
+                '<th>Description</th><th>Domain</th><th>Username</th><th>Password</th><th>NT Hash</th><th>AES Key</th><th>Ticket</th>' +
+                '</tr></thead><tbody>';
+            rows.forEach(function(r, i) {
+                html += '<tr><td><input type="checkbox" class="cred-pick" data-i="' + i + '"></td>' +
+                    '<td>' + escapeHtml(r.set_name || '') + '</td>' +
+                    '<td>' + escapeHtml(r.domain) + '</td>' +
+                    '<td>' + escapeHtml(r.username) + '</td>' +
+                    '<td>' + escapeHtml(r.password) + '</td>' +
+                    '<td>' + escapeHtml(r.nt_hash) + '</td>' +
+                    '<td>' + escapeHtml(r.aes_key) + '</td>' +
+                    '<td>' + (r.krb5ccname ? '<span title="' + escapeAttr(r.krb5ccname) + '">&#10003;</span>' : '') + '</td>' +
+                    '</tr>';
+            });
+            html += '</tbody></table></div>';
+            box.innerHTML = html;
+            box._rows = rows;
+        })
+        .catch(function(err) { box.innerHTML = '<div class="notification notification-error">Parse failed: ' + escapeHtml(err.message) + '</div>'; });
+}
+
+function toggleAllCreds(cb) {
+    var box = cb.closest('.creds-picker');
+    box.querySelectorAll('.cred-pick').forEach(function(x) { x.checked = cb.checked; });
+}
+
+function sendSelectedCreds(btn, credBase) {
+    var box = btn.closest('.creds-picker');
+    var rows = box._rows || [];
+    var selected = [];
+    box.querySelectorAll('.cred-pick:checked').forEach(function(cb) { selected.push(rows[+cb.dataset.i]); });
+    if (!selected.length) { alert('Select at least one row first.'); return; }
+
+    fetch(credBase + '/import-selected', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({rows: selected})
+    })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Import failed: ' + data.error); return; }
+        window.location.reload();
+    })
+    .catch(function(err) { alert('Import failed: ' + err.message); });
+}
+
+function closeFileViewer(btn) {
+    var viewer = btn.closest('.file-viewer');
+    var iframe = viewer.querySelector('iframe.file-viewer-html');
+    if (iframe && iframe.src && iframe.src.startsWith('blob:')) {
+        URL.revokeObjectURL(iframe.src);
+    }
+    viewer.style.display = 'none';
 }
 
 // --- File browser view switching ---
@@ -490,6 +746,93 @@ function switchFileView(scanId, view) {
     }
 }
 
+function _refreshFilePanels(scanId) {
+    var scansPanel = document.getElementById('scans-view-' + scanId);
+    var treePanel = document.getElementById('file-tree-' + scanId);
+    if (scansPanel) htmx.ajax('GET', scansPanel.getAttribute('hx-get'), {target: scansPanel, swap: 'innerHTML'});
+    if (treePanel) htmx.ajax('GET', treePanel.getAttribute('hx-get'), {target: treePanel, swap: 'innerHTML'});
+}
+
+function renameFile(scanId, path, currentName) {
+    var newName = prompt('Rename file:', currentName);
+    if (!newName || newName === currentName) return;
+
+    fetch(_fileApiBase(scanId) + '/file/rename', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: path, new_name: newName})
+    })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Rename failed: ' + data.error); return; }
+        _refreshFilePanels(scanId);
+    })
+    .catch(function(err) { alert('Rename failed: ' + err.message); });
+}
+
+function deleteFolder(scanId, path, name) {
+    if (!confirm('Delete folder "' + name + '/" and all its contents?')) return;
+
+    fetch(_fileApiBase(scanId) + '/file/delete', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: path})
+    })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Delete failed: ' + data.error); return; }
+        _refreshFilePanels(scanId);
+    })
+    .catch(function(err) { alert('Delete failed: ' + err.message); });
+}
+
+function deleteFile(scanId, path, name) {
+    if (!confirm('Delete "' + name + '"?')) return;
+
+    fetch(_fileApiBase(scanId) + '/file/delete', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: path})
+    })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Delete failed: ' + data.error); return; }
+        _refreshFilePanels(scanId);
+    })
+    .catch(function(err) { alert('Delete failed: ' + err.message); });
+}
+
+function renderMarkdown(text) {
+    var html = escapeHtml(text);
+    // Code blocks (```)
+    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre class="file-viewer-content">$2</pre>');
+    // Inline code
+    html = html.replace(/`([^`]+)`/g, '<code style="background:var(--surface0);padding:0.1rem 0.3rem;border-radius:3px">$1</code>');
+    // Headers
+    html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
+    html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
+    html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
+    html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
+    html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
+    html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
+    // Bold and italic
+    html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    // Horizontal rules
+    html = html.replace(/^---+$/gm, '<hr>');
+    // Unordered lists
+    html = html.replace(/^[\-\*]\s+(.+)$/gm, '<li>$1</li>');
+    // Links
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="ansi-link" target="_blank">$1</a>');
+    // Bare URLs
+    html = html.replace(/(?<!")https?:\/\/[^\s<"')\]]+/g, '<a href="$&" class="ansi-link" target="_blank">$&</a>');
+    // Line breaks (double newline = paragraph)
+    html = html.replace(/\n\n/g, '<br><br>');
+    html = html.replace(/\n/g, '<br>');
+    return html;
+}
+
 function formatSize(bytes) {
     if (bytes === 0) return '0 B';
     if (bytes === undefined || bytes === null) return '';
@@ -508,6 +851,41 @@ function escapeHtml(str) {
     var div = document.createElement('div');
     div.textContent = str;
     return div.innerHTML;
+}
+
+var _ansiClassMap = {
+    '0': null, '1': 'ansi-bold',
+    '30': 'ansi-black', '31': 'ansi-red', '32': 'ansi-green', '33': 'ansi-yellow',
+    '34': 'ansi-blue', '35': 'ansi-mauve', '36': 'ansi-teal', '37': 'ansi-text',
+    '90': 'ansi-overlay', '91': 'ansi-red', '92': 'ansi-green', '93': 'ansi-yellow',
+    '94': 'ansi-sky', '95': 'ansi-pink', '96': 'ansi-teal', '97': 'ansi-text'
+};
+
+function ansiToHtml(str) {
+    if (!str) return '';
+    var escaped = escapeHtml(str);
+    var openSpans = 0;
+    var result = escaped.replace(/\x1b\[([0-9;]*)m/g, function(_, codes) {
+        var parts = codes ? codes.split(';') : ['0'];
+        var out = '';
+        for (var i = 0; i < parts.length; i++) {
+            var code = parts[i].trim();
+            if (code === '0' || code === '') {
+                for (var j = 0; j < openSpans; j++) out += '</span>';
+                openSpans = 0;
+            } else {
+                var cls = _ansiClassMap[code];
+                if (cls) { out += '<span class="' + cls + '">'; openSpans++; }
+            }
+        }
+        return out;
+    });
+    for (var k = 0; k < openSpans; k++) result += '</span>';
+    // Linkify URLs (runs on HTML-escaped text, so match &amp; etc. as part of URL)
+    result = result.replace(/https?:\/\/[^\s<"')\]]+/g, function(url) {
+        return '<a href="' + url + '" target="_blank" rel="noopener" class="ansi-link">' + url + '</a>';
+    });
+    return result;
 }
 
 function escapeAttr(str) {
@@ -689,3 +1067,79 @@ document.addEventListener('DOMContentLoaded', function() {
         renderQueue();
     });
 });
+
+// ── Implant state notifications (global) ──────────────────────────
+(function() {
+    var _prevState = null;
+    var POLL_INTERVAL = 10000; // 10s
+
+    function showNotification(message, category) {
+        var container = document.getElementById('notifications');
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'notifications';
+            container.id = 'notifications';
+            var main = document.querySelector('.main-content');
+            if (main) main.prepend(container);
+        }
+        var el = document.createElement('div');
+        el.className = 'notification notification-' + category;
+        el.textContent = message;
+        container.appendChild(el);
+        el.offsetHeight; // force reflow
+        el.classList.add('show');
+        setTimeout(function() {
+            el.classList.remove('show');
+            setTimeout(function() { el.remove(); }, 300);
+        }, 5000);
+    }
+
+    function label(info) {
+        return info.name + (info.hostname ? ' (' + info.hostname + ')' : '');
+    }
+
+    function pollState() {
+        fetch('/api/implant-state')
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(data) {
+                if (!data) return;
+                if (_prevState === null) {
+                    _prevState = data;
+                    return;
+                }
+
+                for (var id in data.sessions) {
+                    if (!(id in _prevState.sessions))
+                        showNotification('New session: ' + label(data.sessions[id]), 'success');
+                }
+                for (var id in data.beacons) {
+                    if (!(id in _prevState.beacons))
+                        showNotification('New beacon: ' + label(data.beacons[id]), 'success');
+                }
+                for (var id in data.sessions) {
+                    var prev = _prevState.sessions[id];
+                    if (prev && !prev.dead && data.sessions[id].dead)
+                        showNotification('Session died: ' + label(data.sessions[id]), 'error');
+                }
+                for (var id in data.beacons) {
+                    var prev = _prevState.beacons[id];
+                    if (prev && !prev.dead && data.beacons[id].dead)
+                        showNotification('Beacon died: ' + label(data.beacons[id]), 'error');
+                }
+                for (var id in _prevState.sessions) {
+                    if (!(id in data.sessions) && !_prevState.sessions[id].dead)
+                        showNotification('Session lost: ' + label(_prevState.sessions[id]), 'error');
+                }
+                for (var id in _prevState.beacons) {
+                    if (!(id in data.beacons) && !_prevState.beacons[id].dead)
+                        showNotification('Beacon lost: ' + label(_prevState.beacons[id]), 'error');
+                }
+
+                _prevState = data;
+            })
+            .catch(function() {});
+    }
+
+    pollState();
+    setInterval(pollState, POLL_INTERVAL);
+})();

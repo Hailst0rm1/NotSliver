@@ -13,9 +13,9 @@
                 <label class="form-label">Targets</label>
                 <input type="text" name="targets" id="enum-targets" class="form-input" required
                        placeholder="192.168.1.0/24"
-                       data-cidr="{{ last_scan_params.get('targets', '') if last_scan_params.get('scan_type') == 'cidr' else variables.get('CIDR', '') }}"
-                       data-target="{{ last_scan_params.get('targets', '') if last_scan_params.get('scan_type') == 'target' else (variables.get('TARGETS', '') or variables.get('TARGET', '')) }}"
-                       value="{{ last_scan_params.get('targets', variables.get('CIDR', '')) }}">
+                       data-cidr="{{ last_scan_params.get('targets') if last_scan_params.get('scan_type') == 'cidr' and last_scan_params.get('targets') else variables.get('CIDR', '') }}"
+                       data-target="{{ last_scan_params.get('targets') if last_scan_params.get('scan_type') == 'target' and last_scan_params.get('targets') else (variables.get('TARGETS', '') or variables.get('TARGET', '')) }}"
+                       value="{{ last_scan_params.get('targets') or variables.get('CIDR', '') }}">
                 <span class="form-hint">CIDR range for discovery, or comma-separated IPs/hostnames for target scan</span>
             </div>
         </div>
@@ -23,7 +23,7 @@
             <div class="form-group">
                 <label class="form-label">Output Directory</label>
                 <input type="text" name="output_dir" class="form-input"
-                       value="{{ last_scan_params.get('output_dir', variables.get('OUTDIR', '')) }}" placeholder="Defaults to enumeration dir setting">
+                       value="{{ last_scan_params.get('output_dir') or variables.get('OUTDIR', '') }}" placeholder="Defaults to enumeration dir setting">
             </div>
         </div>
 
@@ -33,26 +33,54 @@
             </summary>
             <div class="form-row mt-1">
                 <div class="form-group">
+                    <label class="form-label">DC (-dc-ip)</label>
+                    <input type="text" name="dc_ip" class="form-input"
+                           value="{{ last_scan_params.get('dc_ip') or variables.get('DC', '') }}">
+                </div>
+                <div class="form-group">
                     <label class="form-label">Domain (-d)</label>
                     <input type="text" name="domain" class="form-input"
-                           value="{{ last_scan_params.get('domain', variables.get('DOMAIN', '')) }}">
+                           value="{{ last_scan_params.get('domain') or variables.get('DOMAIN', '') }}">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Username (-u)</label>
                     <input type="text" name="username" class="form-input"
-                           value="{{ last_scan_params.get('username', variables.get('USER', '')) }}">
+                           value="{{ last_scan_params.get('username') or variables.get('USER', '') }}">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Password (-p)</label>
                     <input type="text" name="password" class="form-input"
-                           value="{{ last_scan_params.get('password', variables.get('PASSWORD', '')) }}">
+                           value="{{ last_scan_params.get('password') or variables.get('PASSWORD', '') }}">
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">NT Hash (-H)</label>
                     <input type="text" name="nt_hash" class="form-input"
-                           value="{{ last_scan_params.get('nt_hash', variables.get('NT_HASH', '')) }}">
+                           value="{{ last_scan_params.get('nt_hash') or variables.get('NT_HASH', '') }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">AES Key (--aesKey)</label>
+                    <input type="text" name="aes_key" class="form-input"
+                           value="{{ last_scan_params.get('aes_key') or variables.get('AES_KEY', '') }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-checkbox-label" style="margin-top:1.4rem">
+                        <input type="checkbox" name="use_kcache" class="form-checkbox"
+                               {% if last_scan_params.get('use_kcache') or (not last_scan_params and variables.get('KRB5CCNAME', '')) %}checked{% endif %}>
+                        Use ccache (--use-kcache)
+                    </label>
+                    {% if variables.get('KRB5CCNAME', '') %}
+                    <span class="form-hint">{{ variables.get('KRB5CCNAME') }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Ports (-p)</label>
+                    <input type="text" name="ports" class="form-input" placeholder="e.g. 53,T:21-25,80,U:123"
+                           value="{{ last_scan_params.get('ports', '') }}">
+                    <span class="form-hint">Skips portscan step. TCP/UDP: T:/U:/B: prefix</span>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Tags (--tags)</label>
@@ -76,23 +104,22 @@
         </details>
 
         <input type="hidden" name="sudo_password" id="enum-sudo-pw-hidden" value="">
-        <button type="submit" class="btn btn-primary" id="enum-start-btn">Start Scan</button>
+        <button type="button" class="btn btn-primary" id="enum-start-btn" onclick="promptSudoAndStart()">Start Scan</button>
     </form>
 </div>
 
-<!-- Sudo password modal for enumeration -->
+<!-- Sudo password modal (shared for start + stop) -->
 <div class="modal-overlay" id="enum-sudo-modal" style="display:none">
     <div class="modal">
-        <h3 class="modal-title">sudo password required</h3>
-        <p class="modal-text">autorecon-wrapped requires sudo. Enter your password:</p>
+        <h3 class="modal-title" id="enum-sudo-modal-title">sudo password required</h3>
+        <p class="modal-text" id="enum-sudo-modal-text">Enter your sudo password:</p>
         <div class="form-group">
             <input type="password" id="enum-sudo-password" class="form-input"
                    placeholder="Password" autocomplete="off">
         </div>
-        <div id="enum-sudo-error" class="notification notification-error" style="display:none; margin-bottom:0.5rem"></div>
         <div style="display:flex; gap:0.5rem; justify-content:flex-end">
             <button type="button" class="btn btn-secondary" onclick="closeEnumSudoModal()">Cancel</button>
-            <button type="button" class="btn btn-primary" id="enum-sudo-submit-btn" onclick="submitEnumWithPassword()">Start Scan</button>
+            <button type="button" class="btn btn-primary" id="enum-sudo-submit-btn">OK</button>
         </div>
     </div>
 </div>
@@ -109,8 +136,9 @@
         <div class="btn-group">
             <span class="text-muted" style="font-size:0.85rem; align-self:center">{{ scan.created_at }}</span>
             {% if scan.op_status == 'running' %}
-            <form method="POST" action="/engagements/{{ engagement.id }}/enumeration/{{ scan.id }}/stop" style="display:inline">
-                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Stop this scan?')">Stop</button>
+            <form id="enum-stop-form" method="POST" action="/engagements/{{ engagement.id }}/enumeration/{{ scan.id }}/stop" style="display:inline">
+                <input type="hidden" name="sudo_password" id="enum-stop-sudo-pw" value="">
+                <button type="button" class="btn btn-danger btn-sm" onclick="promptSudoAndStop()">Stop</button>
             </form>
             {% endif %}
         </div>
@@ -214,84 +242,77 @@ function toggleLog(scanId) {
     if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
 }
 
-// Auto-scroll log containers to bottom after HTMX swaps
-document.body.addEventListener('htmx:afterSwap', function(evt) {
+// Auto-scroll log only if user is already near the bottom
+document.body.addEventListener('htmx:beforeSwap', function(evt) {
     var target = evt.detail.target;
     if (target && target.classList.contains('op-log-list')) {
+        var atBottom = (target.scrollHeight - target.scrollTop - target.clientHeight) < 60;
+        target._enumAutoScroll = atBottom;
+    }
+});
+document.body.addEventListener('htmx:afterSwap', function(evt) {
+    var target = evt.detail.target;
+    if (target && target.classList.contains('op-log-list') && target._enumAutoScroll) {
         target.scrollTop = target.scrollHeight;
     }
 });
 
-// Intercept form submit — always require sudo password
-document.getElementById('enum-form').addEventListener('submit', function(e) {
-    var form = this;
-    if (!form.querySelector('[name="targets"]').value.trim()) {
-        e.preventDefault();
-        return;
-    }
+// --- Shared sudo modal logic ---
+var _enumSudoCallback = null;
 
-    // If password already set from modal, let form submit
-    if (document.getElementById('enum-sudo-pw-hidden').value) {
-        return;
-    }
-
-    // Show sudo password modal
-    e.preventDefault();
-    openEnumSudoModal();
-});
-
-function openEnumSudoModal() {
-    var modal = document.getElementById('enum-sudo-modal');
+function openSudoModal(title, text, callback) {
+    _enumSudoCallback = callback;
+    document.getElementById('enum-sudo-modal-title').textContent = title;
+    document.getElementById('enum-sudo-modal-text').textContent = text;
     var input = document.getElementById('enum-sudo-password');
-    var errDiv = document.getElementById('enum-sudo-error');
-    errDiv.style.display = 'none';
     input.value = '';
-    modal.style.display = '';
+    document.getElementById('enum-sudo-modal').style.display = '';
     setTimeout(function() { input.focus(); }, 50);
 }
 
 function closeEnumSudoModal() {
     document.getElementById('enum-sudo-modal').style.display = 'none';
     document.getElementById('enum-sudo-password').value = '';
-    document.getElementById('enum-sudo-pw-hidden').value = '';
+    _enumSudoCallback = null;
 }
 
-function submitEnumWithPassword() {
-    var input = document.getElementById('enum-sudo-password');
-    var pw = input.value;
-    if (!pw) { input.focus(); return; }
-
-    // Set the hidden field, close modal (without clearing hidden), and submit
-    document.getElementById('enum-sudo-pw-hidden').value = pw;
+function confirmSudoModal() {
+    var pw = document.getElementById('enum-sudo-password').value;
+    if (!pw) { document.getElementById('enum-sudo-password').focus(); return; }
     document.getElementById('enum-sudo-modal').style.display = 'none';
-    document.getElementById('enum-form').submit();
+    if (_enumSudoCallback) _enumSudoCallback(pw);
+    _enumSudoCallback = null;
 }
 
-// Enter key submits, Escape closes
+document.getElementById('enum-sudo-submit-btn').addEventListener('click', confirmSudoModal);
+
 document.addEventListener('keydown', function(e) {
     var modal = document.getElementById('enum-sudo-modal');
     if (modal && modal.style.display !== 'none') {
-        if (e.key === 'Enter') { e.preventDefault(); submitEnumWithPassword(); }
+        if (e.key === 'Enter') { e.preventDefault(); confirmSudoModal(); }
         if (e.key === 'Escape') { closeEnumSudoModal(); }
     }
 });
 
-function showEnumNotification(type, message) {
-    var container = document.getElementById('notifications');
-    if (!container) {
-        container = document.createElement('div');
-        container.id = 'notifications';
-        container.className = 'notifications';
-        document.querySelector('.main-content').prepend(container);
+// --- Start Scan ---
+function promptSudoAndStart() {
+    var form = document.getElementById('enum-form');
+    if (!form.querySelector('[name="targets"]').value.trim()) {
+        form.querySelector('[name="targets"]').focus();
+        return;
     }
-    var notif = document.createElement('div');
-    notif.className = 'notification notification-' + type + ' show';
-    notif.textContent = message;
-    container.appendChild(notif);
-    setTimeout(function() {
-        notif.classList.remove('show');
-        setTimeout(function() { notif.remove(); }, 300);
-    }, 5000);
+    openSudoModal('sudo password required', 'autorecon-wrapped requires sudo. Enter your password:', function(pw) {
+        document.getElementById('enum-sudo-pw-hidden').value = pw;
+        form.submit();
+    });
+}
+
+// --- Stop Scan ---
+function promptSudoAndStop() {
+    openSudoModal('Stop scan', 'Enter sudo password to stop the scan:', function(pw) {
+        document.getElementById('enum-stop-sudo-pw').value = pw;
+        document.getElementById('enum-stop-form').submit();
+    });
 }
 
 // Prefill targets based on scan type
@@ -313,5 +334,47 @@ function showEnumNotification(type, message) {
     }
 
     scanType.addEventListener('change', updateTargets);
+})();
+
+// Persist enum form fields in sessionStorage across tab switches
+(function() {
+    var form = document.getElementById('enum-form');
+    if (!form) return;
+    var engId = '{{ engagement.id }}';
+    var storageKey = 'enum-form-' + engId;
+    var fields = form.querySelectorAll('input[name]:not([type="hidden"]):not([type="checkbox"]), select[name]');
+    var checkboxes = form.querySelectorAll('input[type="checkbox"][name]');
+
+    // Restore saved values
+    try {
+        var saved = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+        if (saved._ts && (Date.now() - saved._ts < 3600000)) {
+            fields.forEach(function(f) {
+                if (saved[f.name] !== undefined && saved[f.name] !== '') {
+                    f.value = saved[f.name];
+                }
+            });
+            checkboxes.forEach(function(cb) {
+                if (saved[cb.name] !== undefined) {
+                    cb.checked = saved[cb.name];
+                }
+            });
+        }
+    } catch(e) {}
+
+    // Save on any input change
+    function saveForm() {
+        var data = {_ts: Date.now()};
+        fields.forEach(function(f) { data[f.name] = f.value; });
+        checkboxes.forEach(function(cb) { data[cb.name] = cb.checked; });
+        sessionStorage.setItem(storageKey, JSON.stringify(data));
+    }
+    form.addEventListener('input', saveForm);
+    form.addEventListener('change', saveForm);
+
+    // Clear after successful submit
+    form.addEventListener('submit', function() {
+        sessionStorage.removeItem(storageKey);
+    });
 })();
 </script>

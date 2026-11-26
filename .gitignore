@@ -33,3 +33,6 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
+# Scan artifacts
+*.state

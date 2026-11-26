@@ -19,7 +19,7 @@ BEACON_TASK_TIMEOUT = 600
 # Default sacrificial process settings
 DEFAULT_PROCESS = r"C:\Windows\System32\WerFault.exe"
 DEFAULT_PROCESS_ARGS = ["-u", "-p", "1234", "-s", "65536"]
-DEFAULT_PPID_NAME = "explorer.exe"
+DEFAULT_PPID_NAME = ""
 
 
 def _set_request_id(req, interact):
@@ -72,22 +72,40 @@ class BaseOperation:
     def log(self, message: str, level: str = "info"):
         task_manager.log_operation(self.op_id, message, level, action_id=self.action_id)
 
-    def log_cmd(self, cmd_type: str, exe: str, args: list = None, dest: str = None):
-        """Log a Sliver command in console-style format.
-
-        Examples:
-            op.log_cmd("execute", "cmd.exe", ["/c", "set"])
-            op.log_cmd("upload", "winpeas.exe", dest="C:\\Windows\\Temp\\wp.exe")
-            op.log_cmd("rm", "C:\\Windows\\Temp\\wp.exe")
-            op.log_cmd("download", "C:\\Users\\user\\.ssh\\authorized_keys")
-        """
+    def _format_cmd(self, cmd_type: str, exe: str, args: list = None, dest: str = None) -> str:
+        """Return a console-style command string."""
         if cmd_type == "upload" and dest:
-            self.log(f"[*] {cmd_type} -- {exe} -> {dest}")
+            return f"[*] {cmd_type} -- {exe} -> {dest}"
         elif args:
             parts = " ".join(str(a) for a in args)
-            self.log(f"[*] {cmd_type} -- {exe} {parts}")
+            return f"[*] {cmd_type} -- {exe} {parts}"
         else:
-            self.log(f"[*] {cmd_type} -- {exe}")
+            return f"[*] {cmd_type} -- {exe}"
+
+    def log_cmd(self, cmd_type: str, exe: str, args: list = None, dest: str = None):
+        """Log a Sliver command in console-style format to the info log."""
+        self.log(self._format_cmd(cmd_type, exe, args, dest))
+
+    def log_spoof(self, process: str, process_args: str, ppid_name: str, ppid: int):
+        """Log the spoofed process configuration."""
+        self.log(f"Running as spoofed process: {process} {process_args} (PPID: {ppid_name} -> {ppid or 'none'})")
+
+    def log_output(self, body: str, cmd_type: str = None, exe: str = None,
+                   args: list = None, dest: str = None, header: str = None):
+        """Log command output to the Command Output panel.
+
+        Includes a small gray header line showing which command produced it.
+        Either pass cmd_type/exe/args to auto-format, or pass header directly.
+        Messages prefixed with ``CMD:`` are split by the template into a
+        header + body.
+        """
+        if header is None:
+            header = self._format_cmd(cmd_type, exe, args, dest) if cmd_type else ""
+        if header:
+            msg = f"CMD:{header}\n{body}"
+        else:
+            msg = body
+        self.log(msg, level="output")
 
     async def get_session(self):
         """Get interactive session or beacon depending on target_type."""
@@ -174,6 +192,64 @@ class BaseOperation:
                 submit_async(_push_and_record())
         except Exception:
             pass  # Best-effort, don't fail the operation
+
+
+def fmt_assembly(binary: str, arguments: str, ppid: int = 0, process: str = "",
+                  process_args: list[str] = None, in_process: bool = False) -> str:
+    """Format an execute-assembly command in Sliver CLI syntax."""
+    parts = ["execute-assembly"]
+    if in_process:
+        parts.append("--in-process")
+    else:
+        if ppid:
+            parts.append(f"-P {ppid}")
+        if process:
+            parts.append(f'-p "{process}"')
+        if process_args:
+            parts.append(f'-A "{" ".join(process_args)}"')
+    parts.append("--")
+    parts.append(binary)
+    if arguments:
+        parts.append(arguments)
+    return " ".join(parts)
+
+
+def fmt_sideload(dll: str, arguments: str = "", ppid: int = 0, process: str = "",
+                 process_args: list[str] = None, entry_point: str = "") -> str:
+    """Format a sideload command in Sliver CLI syntax."""
+    parts = ["sideload"]
+    if ppid:
+        parts.append(f"-P {ppid}")
+    if process:
+        parts.append(f'-p "{process}"')
+    if process_args:
+        parts.append(f'-A "{" ".join(process_args)}"')
+    if entry_point:
+        parts.append(f"-e {entry_point}")
+    parts.append("--")
+    parts.append(dll)
+    if arguments:
+        parts.append(arguments)
+    return " ".join(parts)
+
+
+def fmt_execute(exe: str, arguments: str = "", ppid: int = 0) -> str:
+    """Format an execute command in Sliver CLI syntax."""
+    parts = ["execute"]
+    if ppid:
+        parts.append(f"-P {ppid}")
+    parts.append(exe)
+    if arguments:
+        parts.append(f"-- {arguments}")
+    return " ".join(parts)
+
+
+def fmt_shellcode(filename: str, pid: int = 0) -> str:
+    """Format an execute-shellcode command in Sliver CLI syntax."""
+    parts = ["execute-shellcode", filename]
+    if pid:
+        parts.append(f"-p {pid}")
+    return " ".join(parts)
 
 
 async def resolve_ppid(session, ppid_value: str) -> int:

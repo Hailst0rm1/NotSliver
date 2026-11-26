@@ -75,6 +75,23 @@ def _get_process_map():
     return process_map
 
 
+def _get_ip_map():
+    """Load IP addresses from DB for sessions and beacons.
+
+    Returns a dict of {target_id: list[str]}.
+    """
+    ip_map = {}
+    try:
+        db = get_db()
+        for row in db.execute("SELECT id, ip_addresses FROM sessions WHERE ip_addresses IS NOT NULL").fetchall():
+            ip_map[row["id"]] = row["ip_addresses"].split("\n")
+        for row in db.execute("SELECT id, ip_addresses FROM beacons WHERE ip_addresses IS NOT NULL").fetchall():
+            ip_map[row["id"]] = row["ip_addresses"].split("\n")
+    except Exception:
+        pass
+    return ip_map
+
+
 def _normalize_integrity(raw: str) -> str:
     """Normalize Windows integrity level strings to simple keys.
 
@@ -88,38 +105,57 @@ def _normalize_integrity(raw: str) -> str:
     return lower
 
 
-async def _enrich_target(target_id, target_type, table):
+async def _enrich_target(target_id, target_type, table, skip_windows=False):
     """Background task: detect privilege level, process integrity and name, store in DB.
 
     Also triggers auto-migration if enabled and integrity level matches.
     Skips migration if the target is already running in the migrate target process.
+    When skip_windows=True, only runs ifconfig (for non-Windows targets).
     """
     try:
-        priv_level, whoami_output = await sliver_client.detect_privilege_level(target_id, target_type)
-        process_integrity, process_name = await sliver_client.get_process_info(target_id, target_type)
+        priv_level = ""
+        whoami_output = ""
+        process_integrity = ""
+        process_name = ""
+        resolved_username = ""
 
-        # Extract resolved username from whoami/sa-whoami output
-        resolved_username = sliver_client.parse_username_from_whoami(whoami_output)
+        if not skip_windows:
+            priv_level, whoami_output = await sliver_client.detect_privilege_level(target_id, target_type)
+            process_integrity, process_name = await sliver_client.get_process_info(target_id, target_type)
+            resolved_username = sliver_client.parse_username_from_whoami(whoami_output)
 
-        if resolved_username:
+        # Get network interfaces (works on all platforms)
+        ip_list = await sliver_client.get_ifconfig(target_id, target_type)
+        ip_addresses = "\n".join(ip_list) if ip_list else None
+
+        if skip_windows:
+            # Only update IP addresses for non-Windows targets
             execute_write(
-                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name, username) VALUES (?, ?, ?, ?, ?) "
+                f"INSERT INTO {table} (id, ip_addresses) VALUES (?, ?) "
+                f"ON CONFLICT(id) DO UPDATE SET ip_addresses = COALESCE(excluded.ip_addresses, {table}.ip_addresses)",
+                (target_id, ip_addresses),
+            )
+        elif resolved_username:
+            execute_write(
+                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name, username, ip_addresses) VALUES (?, ?, ?, ?, ?, ?) "
                 f"ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
                 f"process_integrity = excluded.process_integrity, process_name = excluded.process_name, "
-                f"username = COALESCE(NULLIF(excluded.username, ''), {table}.username)",
-                (target_id, priv_level, process_integrity, process_name, resolved_username),
+                f"username = COALESCE(NULLIF(excluded.username, ''), {table}.username), "
+                f"ip_addresses = COALESCE(excluded.ip_addresses, {table}.ip_addresses)",
+                (target_id, priv_level, process_integrity, process_name, resolved_username, ip_addresses),
             )
         else:
             execute_write(
-                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name) VALUES (?, ?, ?, ?) "
+                f"INSERT INTO {table} (id, priv_level, process_integrity, process_name, ip_addresses) VALUES (?, ?, ?, ?, ?) "
                 f"ON CONFLICT(id) DO UPDATE SET priv_level = excluded.priv_level, "
-                f"process_integrity = excluded.process_integrity, process_name = excluded.process_name",
-                (target_id, priv_level, process_integrity, process_name),
+                f"process_integrity = excluded.process_integrity, process_name = excluded.process_name, "
+                f"ip_addresses = COALESCE(excluded.ip_addresses, {table}.ip_addresses)",
+                (target_id, priv_level, process_integrity, process_name, ip_addresses),
             )
-        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity='{process_integrity}', process={process_name}, resolved_user='{resolved_username}'")
+        logger.info(f"Auto-enriched {target_type} {target_id[:8]}: priv={priv_level}, integrity='{process_integrity}', process={process_name}, resolved_user='{resolved_username}', ips={ip_list}")
 
         # Auto-migrate based on integrity level (sessions and beacons)
-        if target_id not in _migration_attempted:
+        if not skip_windows and target_id not in _migration_attempted:
             _migration_attempted.add(target_id)
             auto_migrate = _is_auto_migrate_enabled()
             integrity_key = _normalize_integrity(process_integrity) if process_integrity else ""
@@ -168,28 +204,34 @@ def _needs_enrichment(target_id, priv_map, process_map, username_map, username_f
     return False
 
 
-def _trigger_auto_enrichment(sessions, beacons, priv_map, process_map=None, username_map=None):
-    """Fire off background privilege detection for un-enriched Windows targets."""
+def _trigger_auto_enrichment(sessions, beacons, priv_map, process_map=None, username_map=None, ip_map=None):
+    """Fire off background privilege detection for un-enriched Windows targets and ifconfig for all."""
     if process_map is None:
         process_map = {}
     if username_map is None:
         username_map = {}
+    if ip_map is None:
+        ip_map = {}
 
     for s in sessions:
         if s.ID not in _enrichment_pending:
-            if hasattr(s, "OS") and s.OS and s.OS.lower() == "windows":
-                if not getattr(s, "IsDead", False):
-                    if _needs_enrichment(s.ID, priv_map, process_map, username_map, getattr(s, "Username", "")):
-                        _enrichment_pending.add(s.ID)
-                        submit_async(_enrich_target(s.ID, "session", "sessions"))
+            is_dead = getattr(s, "IsDead", False)
+            is_windows = hasattr(s, "OS") and s.OS and s.OS.lower() == "windows"
+            needs_ips = s.ID not in ip_map
+            needs_win = is_windows and _needs_enrichment(s.ID, priv_map, process_map, username_map, getattr(s, "Username", ""))
+            if not is_dead and (needs_win or needs_ips):
+                _enrichment_pending.add(s.ID)
+                submit_async(_enrich_target(s.ID, "session", "sessions", skip_windows=(not needs_win)))
 
     for b in beacons:
         if b.ID not in _enrichment_pending:
-            if hasattr(b, "OS") and b.OS and b.OS.lower() == "windows":
-                if not getattr(b, "IsDead", False):
-                    if _needs_enrichment(b.ID, priv_map, process_map, username_map, getattr(b, "Username", "")):
-                        _enrichment_pending.add(b.ID)
-                        submit_async(_enrich_target(b.ID, "beacon", "beacons"))
+            is_dead = getattr(b, "IsDead", False)
+            is_windows = hasattr(b, "OS") and b.OS and b.OS.lower() == "windows"
+            needs_ips = b.ID not in ip_map
+            needs_win = is_windows and _needs_enrichment(b.ID, priv_map, process_map, username_map, getattr(b, "Username", ""))
+            if not is_dead and (needs_win or needs_ips):
+                _enrichment_pending.add(b.ID)
+                submit_async(_enrich_target(b.ID, "beacon", "beacons", skip_windows=(not needs_win)))
 
 
 def _enrich_ops(ops, sessions, beacons):
@@ -250,10 +292,11 @@ def index():
     priv_map = _get_priv_map()
     process_map = _get_process_map()
     username_map = get_username_map()
+    ip_map = _get_ip_map()
 
-    # Auto-enrich any Windows targets missing privilege info
+    # Auto-enrich any targets missing privilege info or IPs
     if connected:
-        _trigger_auto_enrichment(sessions, beacons, priv_map, process_map, username_map)
+        _trigger_auto_enrichment(sessions, beacons, priv_map, process_map, username_map, ip_map)
 
     return render_template(
         "dashboard.html",
@@ -267,6 +310,7 @@ def index():
         priv_map=priv_map,
         process_map=process_map,
         username_map=username_map,
+        ip_map=ip_map,
     )
 
 

@@ -19,6 +19,7 @@
                     <th>ID</th>
                     <th>Remote Address</th>
                     <th>Hostname</th>
+                    <th>IPs</th>
                     <th>Username</th>
                     <th>OS/Arch</th>
                     <th>Transport</th>
@@ -37,6 +38,7 @@
                     <td><code>{{ s.ID[:8] }}</code></td>
                     <td>{{ s.RemoteAddress }}</td>
                     <td>{{ s.Hostname }}</td>
+                    <td class="td-ips">{% for ip in ip_map.get(s.ID, []) %}{{ ip }}<br>{% endfor %}</td>
                     <td>{{ username_map.get(s.ID, s.Username) if s.Username in ('', '<err>') else s.Username }}</td>
                     <td>{{ s.OS }}/{{ s.Arch }}</td>
                     <td>{{ s.Transport }}</td>

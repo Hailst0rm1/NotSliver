@@ -1,0 +1,24 @@
+{# New output entries to append + self-replacing poller with updated cursor #}
+{%- for log in logs %}
+<div class="op-output-entry">
+{%- set msg = log.message -%}
+{%- if msg.startswith('CMD:') -%}
+  {%- set parts = msg[4:].split('\n', 1) -%}
+  <div class="op-output-cmd">{{ parts[0] }}</div>
+  {%- if parts|length > 1 %}{{ parts[1]|ansi_to_html }}{% endif -%}
+{%- else -%}
+  {{ msg|ansi_to_html }}
+{%- endif -%}
+</div>
+{%- endfor %}
+{# OOB: replace the poller with updated cursor (or remove if done) #}
+{%- if not is_final %}
+<div id="op-output-poller-{{ op_id }}"
+     hx-get="/api/operations/{{ op_id }}/output-append?after={{ cursor }}"
+     hx-trigger="every 2s"
+     hx-target="#op-output-panel"
+     hx-swap="beforeend"
+     hx-swap-oob="true"></div>
+{%- else %}
+<div id="op-output-poller-{{ op_id }}" hx-swap-oob="true"></div>
+{%- endif %}

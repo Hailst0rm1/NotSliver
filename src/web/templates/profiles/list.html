@@ -157,7 +157,7 @@ if (chk && nameInput) {
     });
 }
 
-// On form submit, if "save as template" is checked, also save the template
+// On form submit, if "save as template" is checked, save template first then submit
 var form = document.getElementById('profile-create-form');
 if (form) {
     form.addEventListener('submit', function(e) {
@@ -169,12 +169,23 @@ if (form) {
                 nameInput.focus();
                 return;
             }
+            // Prevent default submit — we'll submit after template save completes
+            e.preventDefault();
             var command = document.getElementById('profile-command-input').value.trim();
-            // Save template via fetch (fire-and-forget), then let the form submit normally
             var fd = new FormData();
             fd.append('template_name', tplName);
             fd.append('template_command', command);
-            fetch('/profiles/templates/save', { method: 'POST', body: fd });
+            fetch('/profiles/templates/save', { method: 'POST', body: fd })
+                .then(function() {
+                    // Uncheck so the re-submit doesn't loop back here
+                    chk.checked = false;
+                    form.submit();
+                })
+                .catch(function() {
+                    // Submit anyway even if template save fails
+                    chk.checked = false;
+                    form.submit();
+                });
         }
     });
 }

@@ -38,12 +38,18 @@ async def run_enumeration_scan(op_id: str, session_id: str, params: dict):
 
     inner_cmd = _build_command(scan_type, targets, output_dir, params)
 
+    # If --use-kcache is enabled, pass KRB5CCNAME through sudo as an env var
+    # (sudo strips environment by default; VAR=value after sudo args sets it)
+    env_prefix = []
+    if params.get("use_kcache") and params.get("krb5ccname"):
+        env_prefix = [f"KRB5CCNAME={params['krb5ccname']}"]
+
     # Use sudo -S -k to read password from stdin (-k forces prompt, avoids cache ambiguity)
     # Fall back to sudo -n if no password provided (shouldn't happen — UI always prompts)
     if sudo_password:
-        cmd = ["sudo", "-S", "-k"] + inner_cmd
+        cmd = ["sudo", "-S", "-k"] + env_prefix + inner_cmd
     else:
-        cmd = ["sudo", "-n"] + inner_cmd
+        cmd = ["sudo", "-n"] + env_prefix + inner_cmd
 
     task_manager.log_operation(op_id, f"Scan type: {scan_type}")
     task_manager.log_operation(op_id, f"Targets: {targets}")
@@ -57,9 +63,16 @@ async def run_enumeration_scan(op_id: str, session_id: str, params: dict):
         (scan_id, engagement_id, op_id, scan_type, output_dir, json.dumps(params)),
     )
 
+    # nxc writes hosts.txt in append mode and scans share a per-engagement
+    # output dir, so a prior CIDR scan's hosts (e.g. a 192.168.190.0/24 run)
+    # otherwise linger and get re-imported by later scans of a different range.
+    # Start each CIDR scan from a fresh file; nxc only ever writes in-range IPs.
+    hosts_path = Path(output_dir) / "hosts.txt"
+    if scan_type == "cidr":
+        hosts_path.unlink(missing_ok=True)
+
     # Record initial mtime of hosts.txt / krb5.conf so the watcher can detect
     # when nxc *regenerates* them (avoids importing stale files from previous runs)
-    hosts_path = Path(output_dir) / "hosts.txt"
     krb5_path = Path(output_dir) / "krb5.conf"
     initial_hosts_mtime = hosts_path.stat().st_mtime if hosts_path.exists() else None
     initial_krb5_mtime = krb5_path.stat().st_mtime if krb5_path.exists() else None
@@ -177,6 +190,9 @@ def _build_command(scan_type: str, targets: str, output_dir: str, params: dict) 
     if params.get("unprivileged"):
         cmd.append("-PE")
 
+    if params.get("dc_ip"):
+        cmd.extend(["-dc-ip", params["dc_ip"]])
+
     if params.get("domain"):
         cmd.extend(["-d", params["domain"]])
 
@@ -188,6 +204,15 @@ def _build_command(scan_type: str, targets: str, output_dir: str, params: dict) 
 
     if params.get("nt_hash"):
         cmd.extend(["-H", params["nt_hash"]])
+
+    if params.get("aes_key"):
+        cmd.extend(["--aesKey", params["aes_key"]])
+
+    if params.get("use_kcache"):
+        cmd.append("--use-kcache")
+
+    if params.get("ports"):
+        cmd.extend(["--ports", params["ports"]])
 
     if params.get("tags"):
         cmd.extend(["--tags", params["tags"]])
@@ -253,7 +278,9 @@ async def _watch_output_dir(
             break
 
 
-def _import_hosts_file(op_id: str, engagement_id: str, output_dir: str, sudo_password: str = ""):
+def _import_hosts_file(
+    op_id: str, engagement_id: str, output_dir: str, sudo_password: str = "",
+):
     """Import hosts.txt into engagement_hostnames table."""
     hosts_path = Path(output_dir) / "hosts.txt"
     if not hosts_path.exists():
@@ -273,7 +300,7 @@ def _import_hosts_file(op_id: str, engagement_id: str, output_dir: str, sudo_pas
             ip = parts[0]
             for hostname in parts[1:]:
                 queries.append((
-                    "INSERT OR IGNORE INTO engagement_hostnames "
+                    "INSERT OR REPLACE INTO engagement_hostnames "
                     "(engagement_id, ip_address, hostname, source) VALUES (?, ?, ?, 'autorecon')",
                     (engagement_id, ip, hostname),
                 ))
